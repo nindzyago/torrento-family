@@ -101,6 +101,13 @@ internal class NasFiles(private val library: Library) : AutoCloseable {
     @Volatile var trouble: NasException? = null
         private set
 
+    /** The file is not there or not for us; the connection itself is fine. */
+    val missing: Boolean get() = trouble?.code == "notfound" || trouble?.code == "denied"
+
+    fun forgive() {
+        trouble = null
+    }
+
     /** Blocks. [bdav]: without the extra bytes of a camcorder. */
     @Synchronized
     fun bytes(paths: List<String>, bdav: Boolean): Bytes {

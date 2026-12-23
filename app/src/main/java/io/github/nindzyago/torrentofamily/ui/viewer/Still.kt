@@ -145,7 +145,8 @@ internal fun StillPicture(stills: List<Still>, modifier: Modifier = Modifier) {
         stills.firstOrNull()?.backdrop?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         val one = stills.singleOrNull()?.picture
         if (one != null) {
-            Image(one, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            // almost the shape of the screen: better to lose a few pixels than to show a dark line at the edge
+            Image(one, null, Modifier.fillMaxSize(), contentScale = if (fillsScreen(one.width, one.height)) ContentScale.Crop else ContentScale.Fit)
         } else {
             Row(Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 stills.forEach { still ->

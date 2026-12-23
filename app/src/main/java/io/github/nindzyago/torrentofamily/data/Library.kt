@@ -41,7 +41,16 @@ class Library(context: Context, private val settings: Settings, private val scop
     private val _state = MutableStateFlow(LibraryState(signedIn = accounts.saved))
     val state: StateFlow<LibraryState> = _state
 
-    @Volatile private var core: Core? = null
+    private val current = MutableStateFlow<Core?>(null)
+    private var core: Core?
+        get() = current.value
+        set(value) { current.value = value }
+
+    /** After a cold start a screen is there a moment before the core. */
+    private suspend fun opened() {
+        if (core == null && _state.value.signedIn) withTimeoutOrNull(OPEN_MS) { current.first { it != null } }
+    }
+
     /** Guards [core] and [session]; never held during a request to the NAS. */
     private val lock = Mutex()
     private var session: Job? = null
@@ -49,6 +58,8 @@ class Library(context: Context, private val settings: Settings, private val scop
     private val walking = Mutex()
     /** The connection broke while somebody was using it. */
     private val trouble = Channel<Unit>(Channel.CONFLATED)
+    /** The NAS refused the password on some connection: no more checks until a person acts. */
+    @Volatile private var denied = false
 
     /** How many cores are open on each folder of [cores]: two when a login that is in use is checked once more. */
     private val inUse = HashMap<File, Int>()
@@ -151,6 +162,7 @@ class Library(context: Context, private val settings: Settings, private val scop
 
     /** What is known about a folder at once, then what the NAS says now. Throws only when there is nothing to show. */
     fun folder(path: String): Flow<FolderPage> = flow {
+        opened()
         val cached = local { FamilyCore.folder(it, path, false) }?.let(CoreJson::folder)
         if (cached != null) emit(cached)
         val now = fresh(cached != null) { FamilyCore.folder(it, path, true) }?.let(CoreJson::folder)
@@ -161,6 +173,7 @@ class Library(context: Context, private val settings: Settings, private val scop
 
     /** Everything below a folder; like [folder], the known list first. */
     fun album(path: String): Flow<List<MediaItem>> = flow {
+        opened()
         val owner = core
         val last = lastAlbum?.takeIf { it.core === owner && it.path == path }
         val cached = last?.items ?: local { FamilyCore.album(it, path, false) }?.let { CoreJson.album(it).items }
@@ -175,7 +188,10 @@ class Library(context: Context, private val settings: Settings, private val scop
     }.flowOn(Dispatchers.IO)
 
     suspend fun search(query: String): List<Node> =
-        withContext(Dispatchers.IO) { CoreJson.hits(local { FamilyCore.search(it, query) }) }
+        withContext(Dispatchers.IO) {
+            opened()
+            CoreJson.hits(local { FamilyCore.search(it, query) })
+        }
 
     /** Makes [item] the picture of [film]; the main screen changes at once. */
     fun setCover(film: Node, item: MediaItem) = settings.update { it.copy(covers = it.covers + (film.path to item.path)) }
@@ -216,6 +232,11 @@ class Library(context: Context, private val settings: Settings, private val scop
 
     /** Tells that a read of an open file failed: the connection may be gone. */
     internal fun failed(e: NasException) {
+        if (e.code == "auth") {
+            // another connection may still be signed in: a check would pass, and the refused password would be tried again
+            denied = true
+            core?.let { connection(it, Connection.Offline("auth")) }
+        }
         // a NAS whose plug was pulled does not say goodbye: all that is seen of it is a timeout
         if (e.code == "offline" || e.code == "timeout" || e.code == "auth") trouble.trySend(Unit)
     }
@@ -240,6 +261,7 @@ class Library(context: Context, private val settings: Settings, private val scop
 
     private fun begin(checked: Boolean) {
         session?.cancel()
+        denied = false
         session = scope.launch { live(checked) }
     }
 
@@ -260,7 +282,11 @@ class Library(context: Context, private val settings: Settings, private val scop
         var walkAt = now()
         var good = checked
         while (true) {
-            if (!good && !check(core)) {
+            if (!good && denied) {
+                connection(core, Connection.Offline("auth"))
+                return
+            }
+            if (!good && !check(core, again = tries > 0)) {
                 if (refused(_state.value.connection)) return
                 delay(RETRY_MS[tries.coerceAtMost(RETRY_MS.lastIndex)])
                 tries++
@@ -288,8 +314,9 @@ class Library(context: Context, private val settings: Settings, private val scop
         }
     }
 
-    private suspend fun check(core: Core): Boolean = coroutineScope {
-        connection(core, Connection.Connecting)
+    private suspend fun check(core: Core, again: Boolean): Boolean = coroutineScope {
+        // a retry on its own keeps saying that the NAS is away until it answers
+        if (!again) connection(core, Connection.Connecting)
         val waking = launch {
             delay(WAKING_MS)
             _state.update { if (it.connection == Connection.Connecting) it.copy(connection = Connection.Waking) else it }
@@ -464,6 +491,7 @@ class Library(context: Context, private val settings: Settings, private val scop
         /** How much of the box pictures may take: it has about half a gigabyte free. */
         const val CACHE_MB = 200
         private const val WAKING_MS = 3_000L
+        private const val OPEN_MS = 10_000L
         /** Parsing the whole library on every counted album would keep a slow core busy. */
         private const val PUBLISH_MS = 1_500L
         private const val WALK_S = 30 * 60L

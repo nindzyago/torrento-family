@@ -44,11 +44,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -277,9 +279,16 @@ private fun FieldRow(
     ) {
         Text(stringResource(field.label), fontSize = Type.Caption, color = Palette.Muted, maxLines = 1, modifier = Modifier.width(118.dp))
         if (editing) {
+            // the cursor starts behind the last letter
+            var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+            if (typed.text != value) typed = TextFieldValue(value, TextRange(value.length))
             BasicTextField(
-                value = value,
-                onValueChange = onChange,
+                value = typed,
+                onValueChange = {
+                    val changed = it.text != typed.text
+                    typed = it
+                    if (changed) onChange(it.text)
+                },
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(input)
@@ -290,6 +299,14 @@ private fun FieldRow(
                         when (key) {
                             RemoteKey.Up, RemoteKey.Down -> {
                                 if (down) onLeave(if (key == RemoteKey.Up) -1 else 1)
+                                true
+                            }
+                            // left to itself the field gives the focus away sideways and stays half open
+                            RemoteKey.Left, RemoteKey.Right -> {
+                                if (down) {
+                                    val to = typed.selection.end + if (key == RemoteKey.Left) -1 else 1
+                                    typed = typed.copy(selection = TextRange(to.coerceIn(0, typed.text.length)))
+                                }
                                 true
                             }
                             RemoteKey.Ok -> if (ev.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER) {

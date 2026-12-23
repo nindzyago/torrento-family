@@ -266,7 +266,13 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
         val lightFirst = light != null && !original && Choice.lightIsBetter(item.size, type)
         val order = if (lightFirst) listOfNotNull(light, whole) else listOfNotNull(whole, light)
         for (paths in order) {
-            val kind = (if (paths === whole) type else sniff(files, paths)) ?: VideoType(Container.Unknown)
+            val found = if (paths === whole) type else sniff(files, paths)
+            if (paths === light && files.missing) {
+                // the light copy was deleted: the original may still be there
+                files.forgive()
+                continue
+            }
+            val kind = found ?: VideoType(Container.Unknown)
             for (engine in Choice.engines(kind, worked[paths[0]])) {
                 _playsProxy.value = paths === light
                 _state.update {
@@ -338,6 +344,8 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
         while (true) {
             delay(TICK_MS)
             if (signals.failed) break
+            // the box's reader takes a failed read for the end of the file
+            if (kind == EngineKind.Box && signals.ended && files.trouble != null) break
             if (signals.mute && fussy) {
                 mute = true
                 break

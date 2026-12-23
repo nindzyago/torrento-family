@@ -159,7 +159,13 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     LaunchedEffect(row.key, row.node.frames.isEmpty()) {
         if (row.kind != FolderRow.Kind.Folder || row.node.frames.isNotEmpty()) return@LaunchedEffect
         delay(400)
-        library.folder(row.node.path).catch { }.collect { peek = it }
+        library.folder(row.node.path).catch { }.collect { seen ->
+            peek = seen
+            // now it is known whether there are folders inside: the arrow and OK depend on it
+            state.page = state.page?.let { p ->
+                p.copy(folders = p.folders.map { if (it.path == seen.node.path) it.copy(hasFolders = seen.node.hasFolders) else it })
+            }
+        }
     }
     val node = row.node
     val inside = peek

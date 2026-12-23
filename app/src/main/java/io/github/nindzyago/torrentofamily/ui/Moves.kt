@@ -50,8 +50,12 @@ internal fun moveInCinema(spot: CinemaSpot, key: RemoteKey, repeat: Int, pages: 
 }
 
 /** The pictures of a film with the one the viewer was left on in the place of [slot]. */
-internal fun withGuest(frames: List<MediaItem>, slot: Int, guest: MediaItem?): List<MediaItem> =
-    if (guest == null || slot !in frames.indices) frames else frames.toMutableList().also { it[slot] = guest }
+internal fun withGuest(frames: List<MediaItem>, slot: Int, guest: MediaItem?): List<MediaItem> = when {
+    guest == null || slot !in frames.indices -> frames
+    // it may have become the cover meanwhile and stand at the front: no second copy, and it stays under the highlight
+    frames.any { it.path == guest.path } -> frames.filter { it.path != guest.path }.toMutableList().also { it.add(slot, guest) }
+    else -> frames.toMutableList().also { it[slot] = guest }
+}
 
 internal const val GRID_COLUMNS = 6
 

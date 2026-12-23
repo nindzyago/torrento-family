@@ -8,6 +8,7 @@ import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.ui.ViewSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -20,6 +21,9 @@ import org.json.JSONObject
 
 /** After how many albums read the frame gets to know about them. */
 private const val ALBUMS_AT_ONCE = 12
+
+private val AWAY = setOf("offline", "timeout", "cancelled", "auth")
+private const val RETRY_MS = 3_000L
 
 /**
  * The photos the frame may show, again whenever there are more of them. Films come in portions: first the few pictures
@@ -35,10 +39,19 @@ internal fun framePictures(library: Library, favorites: Favorites, source: Frame
         FrameSource.Films -> films(library) { send(it) }
         is FrameSource.Folder -> {
             val from = Origin(ViewSource.Album(source.path), folderTitle(source.path))
-            try {
-                library.album(source.path).collect { send(photos(it, from)) }
-            } catch (e: NasException) {
-                send(emptyList())
+            while (true) {
+                try {
+                    library.album(source.path).collect { send(photos(it, from)) }
+                    break
+                } catch (e: NasException) {
+                    // only an answer of the NAS ends it; a NAS that is away comes back
+                    if (e.code !in AWAY) {
+                        send(emptyList())
+                        break
+                    }
+                }
+                library.awaitOnline()
+                delay(RETRY_MS)
             }
         }
     }

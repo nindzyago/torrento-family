@@ -309,7 +309,12 @@ internal class Viewer(
                 // in the show nobody has pressed anything and waits for an answer
                 delay(if (show && playing) SHOW_LATE_MS else LATE_MS)
                 // getting a picture out of a video takes seconds, but it can be started without one
-                if (now.isVideo && !playing && shown?.item?.path != now.path) publish(Still(now, null, null, full = false)) else late = true
+                when {
+                    // the small picture is there already: only the sharpness is missing
+                    shown?.let { it.item.path == now.path && it.picture != null } == true -> Unit
+                    now.isVideo && !playing && shown?.item?.path != now.path -> publish(Still(now, null, null, full = false))
+                    else -> late = true
+                }
             }
             val best = loadStill(images, now) { publish(it) }
             slow.cancel()
@@ -338,6 +343,7 @@ internal class Viewer(
         // a video about to start covers the old picture itself: an empty still in between would be a black flash
         if (still.picture == null && still.item.isVideo && playing && shown != null) return
         shown = still
+        if (still.picture != null) late = false
         if (stale || clip?.path != still.item.path) front = false
     }
 

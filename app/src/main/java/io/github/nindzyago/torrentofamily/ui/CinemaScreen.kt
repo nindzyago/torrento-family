@@ -65,19 +65,18 @@ internal class CinemaState : ReturnTo {
     var scene by mutableStateOf(Scene(null))
     /** The pictures on the screen when the viewer was opened. */
     var opened: List<MediaItem> = emptyList()
-    /** A picture the viewer was left on that is not one of the film's seven: it stands in for one of them. */
+    /** The picture the viewer was left on; when it is not one of the film's seven, it stands in for one of them. */
     var guest by mutableStateOf<Guest?>(null)
 
     class Guest(val film: String?, val slot: Int, val item: MediaItem)
 
     override fun returned(item: MediaItem) {
+        if (opened.isEmpty()) return
+        // one of the seven keeps its place too: chosen as the cover it would jump to the front from under the highlight
         val at = opened.indexOfFirst { it.path == item.path }
-        if (at >= 0) spot = spot.copy(frame = at)
-        else if (opened.isNotEmpty()) {
-            val slot = spot.frame.coerceIn(opened.indices)
-            guest = Guest(spot.key, slot, item)
-            spot = spot.copy(frame = slot)
-        }
+        val slot = if (at >= 0) at else spot.frame.coerceIn(opened.indices)
+        guest = Guest(spot.key, slot, item)
+        spot = spot.copy(frame = slot)
     }
 }
 
@@ -111,7 +110,11 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     val tiles = if (film != null) frames.size + 1 else sections.size
     val spot = state.spot.copy(page = at, key = page.key, frame = state.spot.frame.coerceIn(0, tiles - 1))
     // from now on this film stays under the highlight, whatever the NAS adds above it
-    LaunchedEffect(page.key, at) { if (state.spot.key != page.key || state.spot.page != at) state.spot = state.spot.copy(page = at, key = page.key) }
+    LaunchedEffect(page.key, at) {
+        // before the first films there is only "all folders": it must not keep the highlight when they come
+        if (film == null && state.spot.key == null) return@LaunchedEffect
+        if (state.spot.key != page.key || state.spot.page != at) state.spot = state.spot.copy(page = at, key = page.key)
+    }
 
     fun press(s: CinemaSpot, play: Boolean) {
         if (film == null) {

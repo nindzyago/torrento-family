@@ -108,7 +108,7 @@ class Images(context: Context, private val library: Library, private val scope: 
                     if (item.poster != null) photos.get(item)?.let { return it }
                     when (val frame = videos.get(Shot(item, large = false))) {
                         is Frame.Found -> return frame.bitmap
-                        Frame.None -> {
+                        Frame.None, Frame.Failed -> {
                             hopeless += key
                             return null
                         }
@@ -297,7 +297,7 @@ class Images(context: Context, private val library: Library, private val scope: 
     private fun short(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF shl 8) or (b[i + 1].toInt() and 0xFF)
 
     /** Size and time are part of the name: a file that was replaced gets a new picture. */
-    private fun tileKey(item: MediaItem) = "t1|${item.path}|${item.size}|${item.mtime}"
+    private fun tileKey(item: MediaItem) = "t2|${item.path}|${item.size}|${item.mtime}"
     private fun screenKey(item: MediaItem) = "s1|${item.path}|${item.size}|${item.mtime}"
 
     private companion object {

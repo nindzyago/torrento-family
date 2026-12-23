@@ -82,6 +82,8 @@ class MovesTest {
         assertEquals(listOf("a", "x", "c"), withGuest(frames, 1, item("x")).map { it.path })
         assertEquals(frames, withGuest(frames, 7, item("x")))
         assertEquals(frames, withGuest(frames, 1, null))
+        // it became the cover while the viewer was open: one copy, and still where the highlight is
+        assertEquals(listOf("a", "x", "b"), withGuest(listOf("x", "a", "b").map(::item), 1, item("x")).map { it.path })
     }
 
     @Test fun `address as people type it`() {

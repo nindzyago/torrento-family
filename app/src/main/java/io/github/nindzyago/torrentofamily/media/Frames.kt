@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.take
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -27,6 +28,8 @@ internal sealed interface Frame {
     class Found(val bitmap: Bitmap) : Frame
     /** this video will never give one */
     data object None : Frame
+    /** nothing came out, perhaps for lack of memory or of a decoder: not again until the next start */
+    data object Failed : Frame
     /** interrupted by a video, the clock or the network: worth another try later */
     data object NotNow : Frame
 }
@@ -40,20 +43,25 @@ internal class Frames(private val library: Library) {
         library.awaitOnline()
         return Decoder.still.withLock {
             withContext(Dispatchers.IO) {
-                var result: Frame = Frame.None
+                var doubt = false
                 // the light copy opens faster than a 4K original
                 for (paths in listOfNotNull(item.proxy?.let(::listOf), item.parts.take(1).ifEmpty { listOf(item.path) })) {
-                    result = one(paths, width, height)
-                    if (result != Frame.None) break
+                    when (val result = one(paths, width, height, light = paths[0] == item.proxy)) {
+                        is Frame.Found, Frame.NotNow -> return@withContext result
+                        Frame.Failed -> doubt = true
+                        Frame.None -> Unit
+                    }
                 }
-                result
+                if (doubt) Frame.Failed else Frame.None
             }
         }
     }
 
-    private fun one(paths: List<String>, width: Int, height: Int): Frame {
+    private fun one(paths: List<String>, width: Int, height: Int, light: Boolean): Frame {
         val until = System.nanoTime() + LIMIT_NS
-        val giveUp = { Decoder.watching.value || System.nanoTime() > until }
+        // asked for the last time only at the end, when the video that was in the way may be closed again
+        val refused = AtomicBoolean()
+        val giveUp = { (Decoder.watching.value || System.nanoTime() > until).also { if (it) refused.set(true) } }
         val files = NasFiles(library)
         try {
             val file = files.bytes(paths, bdav = false)
@@ -69,12 +77,17 @@ internal class Frames(private val library: Library) {
             val bitmap = retrieve(NasMediaDataSource(file, giveUp), width, height)
             return when {
                 bitmap != null -> Frame.Found(bitmap)
-                giveUp() || files.trouble != null -> Frame.NotNow
-                else -> Frame.None
+                giveUp() || refused.get() || files.trouble != null -> Frame.NotNow
+                else -> Frame.Failed
             }
         } catch (e: Throwable) {
             // also OutOfMemoryError: a tile without a picture is no reason to close the app
-            return if (giveUp() || files.trouble != null) Frame.NotNow else Frame.None
+            return when {
+                // the light copy was deleted, the original may still be there
+                light && files.missing -> Frame.None
+                e is OutOfMemoryError || giveUp() || refused.get() || files.trouble != null -> Frame.NotNow
+                else -> Frame.Failed
+            }
         } finally {
             files.close()
         }

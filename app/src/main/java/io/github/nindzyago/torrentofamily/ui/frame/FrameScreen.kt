@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Connection
@@ -104,7 +107,11 @@ internal fun rememberFrameShow(): FrameShow {
 @Composable
 internal fun FramePicture(show: FrameShow) {
     val services = LocalServices.current
-    LaunchedEffect(show) { show.run() }
+    val view = LocalView.current
+    LaunchedEffect(show) {
+        // on a screen that was put aside Compose stops only the drawing, not this
+        view.findViewTreeLifecycleOwner()?.lifecycle?.repeatOnLifecycle(Lifecycle.State.STARTED) { show.run() }
+    }
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         val slide = show.now
         if (slide != null) {
