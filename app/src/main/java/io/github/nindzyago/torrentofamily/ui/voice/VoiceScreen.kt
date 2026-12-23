@@ -82,17 +82,25 @@ fun VoiceScreen(nav: Nav, query: String? = null) {
     }
 }
 
-/** Asks for the microphone once. Refused, it tries anyway: the recognizer has a permission of its own. */
+/** Asks for the microphone. Refused, it says so: without it the recognizer would only report that it hears nothing. */
 @Composable
 private fun WithMicrophone(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val available = remember { SpeechRecognizer.isRecognitionAvailable(context) }
-    var asked by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked = true }
-    LaunchedEffect(Unit) { if (available && !asked) ask.launch(Manifest.permission.RECORD_AUDIO) }
+    var allowed by remember { mutableStateOf<Boolean?>(if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) true else null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    LaunchedEffect(Unit) { if (available && allowed == null) ask.launch(Manifest.permission.RECORD_AUDIO) }
     when {
         !available -> Message(stringResource(R.string.voice_unavailable), stringResource(R.string.voice_unavailable_hint))
-        asked -> content()
+        allowed == true -> content()
+        allowed == false -> Message(stringResource(R.string.voice_refused), stringResource(R.string.voice_refused_hint)) {
+            val focus = remember { FocusRequester() }
+            FocusAtStart(focus)
+            TvButton(
+                stringResource(R.string.voice_again), { ask.launch(Manifest.permission.RECORD_AUDIO) }, Modifier.focusRequester(focus),
+                primary = true, large = true, icon = Icon.Mic,
+            )
+        }
     }
 }
 

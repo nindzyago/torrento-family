@@ -47,6 +47,8 @@
     <string name="voice_found">Нашёл по запросу «%s»</string>
     <string name="voice_not_found">Не нашёл «%s»</string>
     <string name="voice_not_found_hint">Назови поездку, место или год</string>
+    <string name="voice_refused">Микрофон не разрешён</string>
+    <string name="voice_refused_hint">Нажми «Ещё раз» и разреши запись. Если вопрос не появится, открой настройки приставки: «Приложения», Torrento Family, «Разрешения»</string>
     <string name="voice_unavailable">Голосовой поиск на этой приставке не работает</string>
     <string name="voice_unavailable_hint">На ней нет распознавания речи: установи или обнови приложение Google</string>
 </resources>

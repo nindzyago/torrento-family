@@ -47,6 +47,8 @@
     <string name="voice_found">Found for “%s”</string>
     <string name="voice_not_found">Nothing found for “%s”</string>
     <string name="voice_not_found_hint">Say the name of a trip, a place or a year</string>
+    <string name="voice_refused">The microphone is not allowed</string>
+    <string name="voice_refused_hint">Press “Try again” and allow recording. If the box does not ask, open its settings: Apps, Torrento Family, Permissions</string>
     <string name="voice_unavailable">Voice search does not work on this box</string>
     <string name="voice_unavailable_hint">It has no speech recognition: install or update the Google app</string>
 </resources>
