@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- viewer, photo frame, voice search -->
+<resources>
+    <string name="viewer_counter">%1$s из %2$s</string>
+    <string name="viewer_show_on">Показ идёт</string>
+    <string name="viewer_show_off">Показ на паузе</string>
+    <string name="viewer_favorite_add">В избранное</string>
+    <string name="viewer_favorite_remove">Убрать из избранного</string>
+    <string name="viewer_cover_set">Сделать обложкой</string>
+    <string name="viewer_cover_is">Это обложка</string>
+    <string name="viewer_original">Оригинал</string>
+    <string name="viewer_light">Лёгкая копия</string>
+    <string name="viewer_light_playing">лёгкая копия</string>
+    <string name="viewer_restart">С начала</string>
+    <string name="viewer_loading">Загружаю…</string>
+    <string name="viewer_empty">Здесь нет фото и видео</string>
+    <string name="viewer_failed">Не получилось прочитать папку. OK — ещё раз</string>
+    <string name="viewer_offline_retry">NAS не отвечает. OK — ещё раз</string>
+    <string name="viewer_no_picture">Этот снимок не удалось показать</string>
+    <string name="viewer_video_unsupported">Для этого видео нужна копия с Mac</string>
+    <string name="viewer_video_missing">Видео не открывается: файла больше нет или к нему нет доступа</string>
+
+    <string name="frame_label">Фоторамка</string>
+    <string name="frame_favorites">Избранное</string>
+    <string name="frame_loading">Готовлю снимки…</string>
+    <string name="frame_empty">Пока нечего показать: снимков нет</string>
+
+    <string name="voice_retry">Не расслышал, слушаю ещё раз…</string>
+    <string name="voice_warming">Включаю микрофон пульта…</string>
+    <string name="voice_ready">Скажи, какую поездку найти</string>
+    <string name="voice_speaking">Слушаю…</string>
+    <string name="voice_recognizing">Распознаю…</string>
+    <string name="voice_done">Расслышал</string>
+    <string name="voice_failed">Не получилось</string>
+    <string name="voice_no_sound">Звук с пульта не дошёл до приставки. Нажми «Ещё раз» и начни говорить через секунду.</string>
+    <string name="voice_not_understood">Слышал звук, но не разобрал слова (%s). Попробуй ещё раз, чуть ближе к пульту.</string>
+    <string name="voice_err_empty">пустой результат</string>
+    <string name="voice_err_no_match">не разобрал слова</string>
+    <string name="voice_err_timeout">не услышал речь</string>
+    <string name="voice_err_audio">ошибка микрофона</string>
+    <string name="voice_err_network">нет связи с распознаванием</string>
+    <string name="voice_err_busy">распознавание занято</string>
+    <string name="voice_err_permission">нет доступа к микрофону</string>
+    <string name="voice_err_other">ошибка %d</string>
+    <string name="voice_again">Ещё раз</string>
+    <string name="voice_back">Назад — отмена</string>
+    <string name="voice_found">Нашёл по запросу «%s»</string>
+    <string name="voice_not_found">Не нашёл «%s»</string>
+    <string name="voice_not_found_hint">Назови поездку, место или год</string>
+    <string name="voice_unavailable">Голосовой поиск на этой приставке не работает</string>
+    <string name="voice_unavailable_hint">На ней нет распознавания речи: установи или обнови приложение Google</string>
+</resources>

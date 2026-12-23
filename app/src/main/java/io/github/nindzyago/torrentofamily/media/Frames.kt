@@ -1,0 +1,100 @@
+package io.github.nindzyago.torrentofamily.media
+
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import io.github.nindzyago.torrentofamily.data.Library
+import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.data.take
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * The video decoder of the box is one for all: two at work with pictures of different size have crashed Amlogic
+ * firmware. While a video is open ([watching]) no still pictures are taken from others.
+ */
+internal object Decoder {
+    val watching = MutableStateFlow(false)
+    /** Held while a still picture is being taken. */
+    val still = Mutex()
+}
+
+/** A still picture out of a video. */
+internal sealed interface Frame {
+    class Found(val bitmap: Bitmap) : Frame
+    /** this video will never give one */
+    data object None : Frame
+    /** interrupted by a video, the clock or the network: worth another try later */
+    data object NotNow : Frame
+}
+
+/** Takes still pictures from videos, one at a time. */
+internal class Frames(private val library: Library) {
+
+    /** Waits until no video is being watched. The picture fits into [width] x [height]. */
+    suspend fun take(item: MediaItem, width: Int, height: Int): Frame {
+        Decoder.watching.first { !it }
+        library.awaitOnline()
+        return Decoder.still.withLock {
+            withContext(Dispatchers.IO) {
+                var result: Frame = Frame.None
+                // the light copy opens faster than a 4K original
+                for (paths in listOfNotNull(item.proxy?.let(::listOf), item.parts.take(1).ifEmpty { listOf(item.path) })) {
+                    result = one(paths, width, height)
+                    if (result != Frame.None) break
+                }
+                result
+            }
+        }
+    }
+
+    private fun one(paths: List<String>, width: Int, height: Int): Frame {
+        val until = System.nanoTime() + LIMIT_NS
+        val giveUp = { Decoder.watching.value || System.nanoTime() > until }
+        val files = NasFiles(library)
+        try {
+            val file = files.bytes(paths, bdav = false)
+            val type = Sniff.type(file)
+            if (type.unsupported) return Frame.None
+            if (type.container == Container.Avi && type.codec.equals("MJPG", ignoreCase = true)) {
+                val head = file.take(0, MJPEG_HEAD)
+                Sniff.firstJpeg(head)?.let { range ->
+                    val jpeg = head.copyOfRange(range.first, range.last + 1)
+                    Pictures.decode(jpeg, 0, 1, hardware = false) { w, h -> Fit.inside(w, h, width, height) }?.let { return Frame.Found(it) }
+                }
+            }
+            val bitmap = retrieve(NasMediaDataSource(file, giveUp), width, height)
+            return when {
+                bitmap != null -> Frame.Found(bitmap)
+                giveUp() || files.trouble != null -> Frame.NotNow
+                else -> Frame.None
+            }
+        } catch (e: Throwable) {
+            // also OutOfMemoryError: a tile without a picture is no reason to close the app
+            return if (giveUp() || files.trouble != null) Frame.NotNow else Frame.None
+        } finally {
+            files.close()
+        }
+    }
+
+    private fun retrieve(source: NasMediaDataSource, width: Int, height: Int): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(source)
+            // the very first picture is often black or shows the ground
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val at = (duration / 10).coerceAtMost(3_000L) * 1000
+            return retriever.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height)
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private companion object {
+        const val LIMIT_NS = 8_000_000_000L
+        const val MJPEG_HEAD = 512 * 1024
+    }
+}

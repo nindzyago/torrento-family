@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything else is in strings_<part>.xml next to this file. -->
+<resources>
+    <string name="app_name" translatable="false">Torrento Family</string>
+</resources>

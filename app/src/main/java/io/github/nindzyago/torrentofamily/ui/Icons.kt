@@ -1,0 +1,146 @@
+package io.github.nindzyago.torrentofamily.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Simple 24×24 icons, drawn by hand without an icon library. */
+enum class Icon {
+    Mic, Play, Prev, ChevronRight, Gear, Globe, Info, Check, Heart, HeartFilled,
+    Folder, Library, All, Picture, Frame, Shuffle, Disk, Nas, Film,
+}
+
+@Composable
+fun TvIcon(icon: Icon, color: Color, size: Dp = 20.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val u = this.size.width / 24f
+        val stroke = Stroke(width = 2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun p(x: Float, y: Float) = Offset(x * u, y * u)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float = 2f) =
+            drawLine(color, p(x1, y1), p(x2, y2), width * u, StrokeCap.Round)
+        /** A line through [points] (x, y, x, y…). */
+        fun shape(vararg points: Float, closed: Boolean = true) = Path().apply {
+            moveTo(points[0] * u, points[1] * u)
+            for (i in 2 until points.size step 2) lineTo(points[i] * u, points[i + 1] * u)
+            if (closed) close()
+        }
+        when (icon) {
+            Icon.Mic -> {
+                drawRoundRect(color, p(9f, 3f), Size(6f * u, 11f * u), CornerRadius(3f * u), style = stroke)
+                drawArc(color, 0f, 180f, false, p(5f, 4f), Size(14f * u, 14f * u), style = stroke)
+                line(12f, 18f, 12f, 21f)
+            }
+            Icon.Play -> drawPath(shape(7f, 4f, 20f, 12f, 7f, 20f), color)
+            Icon.Prev -> {
+                drawPath(shape(19f, 5f, 8f, 12f, 19f, 19f), color)
+                line(6f, 5f, 6f, 19f, 2.5f)
+            }
+            Icon.ChevronRight -> drawPath(shape(9f, 5f, 16f, 12f, 9f, 19f, closed = false), color, style = Stroke(2.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            Icon.Gear -> {
+                // eight teeth around a ring, with a hole in the middle
+                val teeth = Path()
+                for (i in 0 until 8) {
+                    val c = i * 45f
+                    fun at(deg: Float, r: Float): Offset {
+                        val a = Math.toRadians(deg.toDouble())
+                        return p(12f + r * cos(a).toFloat(), 12f + r * sin(a).toFloat())
+                    }
+                    listOf(at(c - 14f, 7.4f), at(c - 8f, 10f), at(c + 8f, 10f), at(c + 14f, 7.4f)).forEachIndexed { k, pt ->
+                        if (i == 0 && k == 0) teeth.moveTo(pt.x, pt.y) else teeth.lineTo(pt.x, pt.y)
+                    }
+                }
+                teeth.close()
+                drawPath(teeth, color, style = Stroke(width = 1.8f * u, join = StrokeJoin.Round))
+                drawCircle(color, 3f * u, p(12f, 12f), style = Stroke(width = 1.8f * u))
+            }
+            Icon.Globe -> {
+                drawCircle(color, 9f * u, p(12f, 12f), style = stroke)
+                drawOval(color, p(8f, 3f), Size(8f * u, 18f * u), style = Stroke(width = 1.6f * u))
+                line(3f, 12f, 21f, 12f, 1.6f)
+                line(4.6f, 7.5f, 19.4f, 7.5f, 1.4f)
+                line(4.6f, 16.5f, 19.4f, 16.5f, 1.4f)
+            }
+            Icon.Info -> {
+                drawCircle(color, 9f * u, p(12f, 12f), style = stroke)
+                drawCircle(color, 1.3f * u, p(12f, 7.8f))
+                line(12f, 11f, 12f, 17f)
+            }
+            Icon.Check -> drawPath(shape(5f, 12.5f, 10f, 17.5f, 19f, 7f, closed = false), color, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            Icon.Heart, Icon.HeartFilled -> {
+                val heart = Path().apply {
+                    moveTo(12f * u, 20.5f * u)
+                    cubicTo(6f * u, 16f * u, 3f * u, 12.8f * u, 3f * u, 9f * u)
+                    cubicTo(3f * u, 6.2f * u, 5.2f * u, 4f * u, 7.8f * u, 4f * u)
+                    cubicTo(9.6f * u, 4f * u, 11.2f * u, 5f * u, 12f * u, 6.6f * u)
+                    cubicTo(12.8f * u, 5f * u, 14.4f * u, 4f * u, 16.2f * u, 4f * u)
+                    cubicTo(18.8f * u, 4f * u, 21f * u, 6.2f * u, 21f * u, 9f * u)
+                    cubicTo(21f * u, 12.8f * u, 18f * u, 16f * u, 12f * u, 20.5f * u)
+                    close()
+                }
+                if (icon == Icon.HeartFilled) drawPath(heart, color) else drawPath(heart, color, style = stroke)
+            }
+            Icon.Folder -> {
+                drawPath(shape(2f, 5f, 8.5f, 5f, 11f, 7.5f, 11f, 10f, 2f, 10f), color)
+                drawRoundRect(color, p(2f, 7.5f), Size(20f * u, 12.5f * u), CornerRadius(2f * u))
+            }
+            Icon.Library -> {
+                // a clapperboard: a box and a raised bar
+                drawRoundRect(color, p(3f, 10f), Size(18f * u, 11f * u), CornerRadius(1.6f * u))
+                line(3.6f, 6.6f, 19.6f, 3.6f, 3f)
+            }
+            Icon.All -> {
+                listOf(2.5f to 2.5f, 13f to 2.5f, 2.5f to 13f, 13f to 13f).forEach { (x, y) ->
+                    drawRoundRect(color, p(x, y), Size(8.5f * u, 8.5f * u), CornerRadius(1.8f * u))
+                }
+            }
+            Icon.Picture -> {
+                drawRoundRect(color, p(3f, 5f), Size(18f * u, 14f * u), CornerRadius(2f * u), style = stroke)
+                drawPath(shape(5.5f, 17f, 10f, 11.5f, 12.8f, 14.6f, 15f, 12f, 18.5f, 17f), color)
+            }
+            Icon.Frame -> {
+                drawRoundRect(color, p(2.5f, 4f), Size(19f * u, 14f * u), CornerRadius(2f * u), style = stroke)
+                drawRoundRect(color, p(7f, 8.2f), Size(10f * u, 5.6f * u), CornerRadius(0.8f * u))
+                line(9f, 21f, 15f, 21f)
+            }
+            Icon.Shuffle -> {
+                drawPath(shape(3f, 7f, 7f, 7f, 15f, 17f, 20f, 17f, closed = false), color, style = stroke)
+                drawPath(shape(3f, 17f, 7f, 17f, 9.2f, 14.2f, closed = false), color, style = stroke)
+                drawPath(shape(12.8f, 9.8f, 15f, 7f, 20f, 7f, closed = false), color, style = stroke)
+                drawPath(shape(18f, 4.4f, 20.8f, 7f, 18f, 9.6f, closed = false), color, style = stroke)
+                drawPath(shape(18f, 14.4f, 20.8f, 17f, 18f, 19.6f, closed = false), color, style = stroke)
+            }
+            Icon.Disk -> {
+                drawOval(color, p(4f, 3f), Size(16f * u, 6f * u), style = stroke)
+                line(4f, 6f, 4f, 18f)
+                line(20f, 6f, 20f, 18f)
+                drawArc(color, 0f, 180f, false, p(4f, 9f), Size(16f * u, 6f * u), style = stroke)
+                drawArc(color, 0f, 180f, false, p(4f, 15f), Size(16f * u, 6f * u), style = stroke)
+            }
+            Icon.Nas -> {
+                drawRoundRect(color, p(4f, 3f), Size(16f * u, 18f * u), CornerRadius(2f * u), style = stroke)
+                line(8f, 7f, 8f, 13f)
+                line(12f, 7f, 12f, 13f)
+                drawCircle(color, 1.3f * u, p(16f, 17f))
+            }
+            Icon.Film -> {
+                drawRoundRect(color, p(3f, 5f), Size(18f * u, 14f * u), CornerRadius(2f * u), style = stroke)
+                line(7.5f, 5f, 7.5f, 19f, 1.6f)
+                line(16.5f, 5f, 16.5f, 19f, 1.6f)
+                line(3f, 12f, 21f, 12f, 1.6f)
+            }
+        }
+    }
+}

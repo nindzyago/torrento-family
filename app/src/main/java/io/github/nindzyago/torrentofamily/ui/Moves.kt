@@ -1,0 +1,107 @@
+package io.github.nindzyago.torrentofamily.ui
+
+import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
+
+/*
+ * Where the highlight goes, as plain functions: the main screen, the folders and the grid have a single focusable surface
+ * and move the highlight themselves. Compose picks the nearest thing on the screen, which is often the wrong one, and
+ * loses the focus together with a tile that a new list has removed.
+ */
+
+/** Where the thing with the key [key] is now; when it is gone, whatever took its place. -1 only for an empty list. */
+internal fun <T> List<T>.whereIs(key: String?, was: Int, keyOf: (T) -> String): Int {
+    if (isEmpty()) return -1
+    if (key != null) {
+        if (was in indices && keyOf(this[was]) == key) return was
+        val found = indexOfFirst { keyOf(it) == key }
+        if (found >= 0) return found
+    }
+    return was.coerceIn(0, lastIndex)
+}
+
+/** The highlight of the main screen: a button of the header when [header] is 0 or more, else a picture of a page. */
+internal data class CinemaSpot(
+    val page: Int = 0,
+    /** which film [page] is, so that a new list does not slip another one under the highlight; null before the first list */
+    val key: String? = null,
+    val frame: Int = 0,
+    val header: Int = -1,
+)
+
+/** [pages]: films and the page with all folders; [tiles]: pictures and buttons in the row of the current page. */
+internal fun moveInCinema(spot: CinemaSpot, key: RemoteKey, repeat: Int, pages: Int, tiles: Int, pills: Int): CinemaSpot {
+    if (spot.header >= 0) return when (key) {
+        RemoteKey.Left -> spot.copy(header = (spot.header - 1).coerceAtLeast(0))
+        RemoteKey.Right -> spot.copy(header = (spot.header + 1).coerceAtMost(pills - 1))
+        // a key held on the way up must not bounce back
+        RemoteKey.Down -> if (repeat == 0) spot.copy(header = -1) else spot
+        else -> spot
+    }
+    fun page(n: Int) = spot.copy(page = n, key = null, frame = 0)
+    return when (key) {
+        RemoteKey.Left -> spot.copy(frame = (spot.frame - 1).coerceIn(0, (tiles - 1).coerceAtLeast(0)))
+        RemoteKey.Right -> spot.copy(frame = (spot.frame + 1).coerceIn(0, (tiles - 1).coerceAtLeast(0)))
+        // a held key stops at either end; only a new press goes past it
+        RemoteKey.Up -> if (spot.page > 0) page(spot.page - 1) else if (repeat == 0) spot.copy(header = 0) else spot
+        RemoteKey.Down -> if (spot.page < pages - 1) page(spot.page + 1) else if (repeat == 0 && pages > 1) page(0) else spot
+        else -> spot
+    }
+}
+
+/** The pictures of a film with the one the viewer was left on in the place of [slot]. */
+internal fun withGuest(frames: List<MediaItem>, slot: Int, guest: MediaItem?): List<MediaItem> =
+    if (guest == null || slot !in frames.indices) frames else frames.toMutableList().also { it[slot] = guest }
+
+internal const val GRID_COLUMNS = 6
+
+/** Up from the first row: to the buttons above the grid. */
+internal const val TO_BUTTONS = -1
+
+/**
+ * The next picture of a grid with [count] of them. A held arrow gains speed: 21 000 pictures are 3 500 rows, three minutes
+ * at the 20 presses a second a remote gives. It stops the moment the key is released, and in a short album never speeds up.
+ */
+internal fun moveInGrid(index: Int, count: Int, key: RemoteKey, repeat: Int, columns: Int = GRID_COLUMNS): Int {
+    if (count <= 0) return if (key == RemoteKey.Up) TO_BUTTONS else 0
+    val last = count - 1
+    val rows = last / columns + 1
+    val row = index / columns
+    fun toRow(r: Int) = (r.coerceIn(0, rows - 1) * columns + index % columns).coerceAtMost(last)
+    return when (key) {
+        RemoteKey.Left -> (index - 1).coerceAtLeast(0)
+        RemoteKey.Right -> (index + 1).coerceAtMost(last)
+        RemoteKey.Up -> if (row == 0) (if (repeat == 0) TO_BUTTONS else index) else toRow(row - rowsPerPress(repeat, rows))
+        RemoteKey.Down -> if (row == rows - 1) index else toRow(row + rowsPerPress(repeat, rows))
+        // channel keys: a screen at a time
+        RemoteKey.Next -> toRow(row + GRID_PAGE)
+        RemoteKey.Previous -> toRow(row - GRID_PAGE)
+        else -> index
+    }
+}
+
+/** Rows that fit on the screen. */
+internal const val GRID_PAGE = 4
+
+internal fun rowsPerPress(repeat: Int, rows: Int): Int = when {
+    repeat < 8 -> 1
+    repeat < 24 -> 3
+    repeat < 60 -> 10
+    else -> 30
+}.coerceAtMost((rows / 20).coerceAtLeast(1))
+
+/** The first row to show so that [row] is on the screen with one row above it, see [GRID_PAGE]. */
+internal fun topRow(row: Int, rows: Int): Int = (row - 1).coerceIn(0, (rows - GRID_PAGE).coerceAtLeast(0))
+
+/** "/Media/Trips/Kenya" -> Trips, Kenya: the share itself says nothing to a viewer. */
+internal fun crumbs(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }.drop(1).map { it.removeSuffix(".fcpbundle") }
+
+/**
+ * What people type or copy as the address: "smb://nas.local/Photos", "\\nas\Photos", " nas.local " -> the address and,
+ * when it is there, the share.
+ */
+internal fun typedAddress(text: String): Pair<String, String?> {
+    val bare = text.trim().substringAfter("://").replace('\\', '/').trimStart('/')
+    val host = bare.substringBefore('/').trim()
+    return host to bare.substringAfter('/', "").substringBefore('/').trim().ifEmpty { null }
+}

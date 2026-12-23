@@ -1,0 +1,339 @@
+package io.github.nindzyago.torrentofamily.media
+
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import io.github.nindzyago.torrentofamily.core.FamilyCore
+import io.github.nindzyago.torrentofamily.core.NasException
+import io.github.nindzyago.torrentofamily.data.Library
+import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.ui.LocalServices
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Pictures of the archive in two sizes: tiles of the grid and whole screens.
+ *
+ * A tile goes through three doors, each with its own queue, so that a slow one never holds up a quick one: the cache on
+ * the box, the small picture stored inside the photo (64 KB instead of 5 MB), and a still picture out of a video.
+ * No more than two pictures are decoded at a time: the box has four slow cores and little memory.
+ */
+class Images(context: Context, private val library: Library, private val scope: CoroutineScope) {
+    private val tiles = object : LruCache<String, Bitmap>(TILE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    /** The one on the screen and its neighbours; 8 MB each. */
+    private val screens = LruCache<String, Bitmap>(SCREENS)
+    /** Files without a picture in them: not asked again until the next start. */
+    private val hopeless: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private val decoding = Semaphore(2)
+    /** A file of 40 MB lies in memory as a whole: one such at a time. */
+    private val heavy = Mutex()
+    private val frames = Frames(library)
+
+    private val shelf = WorkQueue(scope, workers = 1, work = ::fromBox)
+    private val photos = WorkQueue(scope, workers = 2, work = ::fromPhoto)
+    private val videos = WorkQueue(scope, workers = 1, work = ::fromVideo)
+    private val large = WorkQueue(scope, workers = 2, work = ::whole)
+    private var ahead: Job? = null
+
+    init {
+        context.applicationContext.registerComponentCallbacks(object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                // 15 = running critically low; everything above means that nobody looks at us
+                if (level >= 15) forgetMemory()
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = forgetMemory()
+        })
+    }
+
+    private fun forgetMemory() {
+        tiles.evictAll()
+        screens.evictAll()
+    }
+
+    /** The tile when it is in memory; for the first frame of a tile that comes back to the screen. */
+    fun ready(item: MediaItem): Bitmap? = tiles.get(tileKey(item))
+
+    /**
+     * About 320x213 pixels, never cut (portraits are taller), turned upright. Waits for the NAS when it is away.
+     * Null when there is no picture to be had.
+     */
+    suspend fun tile(item: MediaItem): Bitmap? {
+        val key = tileKey(item)
+        tiles.get(key)?.let { return it }
+        if (key in hopeless) return null
+        when (val found = shelf.get(item)) {
+            is Shelf.Picture -> return found.bitmap
+            Shelf.Never -> {
+                hopeless += key
+                return null
+            }
+            Shelf.Empty -> Unit
+        }
+        repeat(ATTEMPTS) {
+            try {
+                if (item.isVideo) {
+                    if (item.poster != null) photos.get(item)?.let { return it }
+                    when (val frame = videos.get(Shot(item, large = false))) {
+                        is Frame.Found -> return frame.bitmap
+                        Frame.None -> {
+                            hopeless += key
+                            return null
+                        }
+                        Frame.NotNow -> Unit
+                    }
+                } else {
+                    photos.get(item)?.let { return it }
+                    hopeless += key
+                    return null
+                }
+            } catch (e: NasException) {
+                if (e.code !in PASSING) {
+                    hopeless += key
+                    return null
+                }
+            }
+            // the library needs a moment to notice that the connection is gone; the next attempt waits for it
+            delay(500)
+        }
+        return null
+    }
+
+    /**
+     * Fits 1920x1080, turned upright, in the memory of the graphics chip (its pixels cannot be read). Null when it
+     * cannot be shown or the NAS does not answer: keep the tile then.
+     * [keep]: a frame of the main screen, a copy stays on the box. Only then a video gives a large picture too; without
+     * it the answer is null at once, because the player is about to need the decoder.
+     */
+    suspend fun screen(item: MediaItem, keep: Boolean = false): Bitmap? {
+        val key = screenKey(item)
+        screens.get(key)?.let { return it }
+        return try {
+            large.get(Shot(item, large = true, keep = keep))
+                ?: if (item.isVideo && keep) (videos.get(Shot(item, large = true, keep = true)) as? Frame.Found)?.bitmap else null
+        } catch (e: NasException) {
+            null
+        }
+    }
+
+    /** Fetches tiles that will be needed soon, one after another; a new call replaces the previous one. */
+    fun prefetch(items: List<MediaItem>) {
+        val wanted = items.filter { (!it.isVideo || it.poster != null) && ready(it) == null }.take(AHEAD)
+        synchronized(shelf) {
+            ahead?.cancel()
+            ahead = if (wanted.isEmpty()) null else scope.launch { wanted.forEach { tile(it) } }
+        }
+    }
+
+    /** Empties the cache of the box ("Очистить" in the settings). */
+    suspend fun clear() {
+        library.clearCache()
+        forgetMemory()
+        hopeless.clear()
+    }
+
+    // ---- tiles ----
+
+    private sealed interface Shelf {
+        class Picture(val bitmap: Bitmap) : Shelf
+        /** a video that was tried before and has no picture */
+        data object Never : Shelf
+        data object Empty : Shelf
+    }
+
+    private data class Shot(val item: MediaItem, val large: Boolean, val keep: Boolean = false)
+
+    private suspend fun fromBox(item: MediaItem): Shelf {
+        val key = tileKey(item)
+        tiles.get(key)?.let { return Shelf.Picture(it) }
+        val data = stored(key) ?: return Shelf.Empty
+        if (data.size == 1) return Shelf.Never
+        val bitmap = decode { Pictures.decode(data, 0, 1, hardware = false) { w, h -> w to h } } ?: return Shelf.Empty
+        tiles.put(key, bitmap)
+        return Shelf.Picture(bitmap)
+    }
+
+    /** The tile of a photo, or the small picture that a camera has put next to a video. */
+    private suspend fun fromPhoto(item: MediaItem): Bitmap? {
+        library.awaitOnline()
+        val size = { w: Int, h: Int -> Fit.cover(w, h, TILE_W, TILE_H) }
+        val small = try {
+            library.net { if (item.isVideo) FamilyCore.preview(it, item.poster ?: item.path, 0L) else FamilyCore.preview(it, item.path, item.size) }
+        } catch (e: NasException) {
+            if (e.code in PASSING) throw e
+            null
+        }
+        var bitmap = if (small == null || small.size <= PREVIEW_HEAD) null else decode {
+            Pictures.decodePreview(small, PREVIEW_HEAD, small[0].toInt().coerceIn(1, 8), short(small, 2), short(small, 4), size)
+        }
+        if (bitmap == null && !item.isVideo) bitmap = file(item) { data, orientation -> Pictures.decode(data, 1, orientation, hardware = false, size) }
+        if (bitmap != null) store(tileKey(item), bitmap)
+        return bitmap
+    }
+
+    private suspend fun fromVideo(shot: Shot): Frame {
+        val item = shot.item
+        val frame = if (shot.large) frames.take(item, 1280, 720) else frames.take(item, VIDEO_TILE, VIDEO_TILE)
+        val key = if (shot.large) screenKey(item) else tileKey(item)
+        if (frame is Frame.Found) {
+            if (!shot.large) store(key, frame.bitmap) else {
+                save(key, frame.bitmap)
+                val bitmap = Pictures.hardware(frame.bitmap)
+                screens.put(key, bitmap)
+                return Frame.Found(bitmap)
+            }
+        } else if (frame == Frame.None) {
+            // it took seconds to find out: remember it on the box
+            put(key, byteArrayOf(0))
+        }
+        return frame
+    }
+
+    private fun store(key: String, bitmap: Bitmap) {
+        tiles.put(key, bitmap)
+        save(key, bitmap)
+    }
+
+    // ---- whole screens ----
+
+    private suspend fun whole(shot: Shot): Bitmap? {
+        val item = shot.item
+        val key = screenKey(item)
+        screens.get(key)?.let { return it }
+        val data = stored(key)
+        if (data != null) {
+            if (data.size == 1) return null
+            decode { Pictures.decode(data, 0, 1, hardware = true) { w, h -> w to h } }?.let {
+                screens.put(key, it)
+                return it
+            }
+        }
+        if (item.isVideo || !library.online()) return null
+        val bitmap = file(item) { bytes, orientation ->
+            // the pixels of a hardware picture cannot be packed into a JPEG: that one is made at the end
+            Pictures.decode(bytes, 1, orientation, hardware = !shot.keep) { w, h -> Fit.inside(w, h, SCREEN_W, SCREEN_H) }
+        } ?: return null
+        val shown = if (shot.keep) {
+            save(key, bitmap)
+            Pictures.hardware(bitmap)
+        } else bitmap
+        screens.put(key, shown)
+        return shown
+    }
+
+    // ---- common ----
+
+    /** Reads the whole file (for a CR2 the JPEG inside it) and decodes it. */
+    private suspend fun file(item: MediaItem, make: (ByteArray, Int) -> Bitmap?): Bitmap? {
+        suspend fun read(): Bitmap? {
+            val data = try {
+                library.net { FamilyCore.photo(it, item.path, item.size, MAX_FILE) }
+            } catch (e: OutOfMemoryError) {
+                forgetMemory()
+                return null
+            }
+            return if (data.size < 2) null else decode { make(data, data[0].toInt().coerceIn(0, 8)) }
+        }
+        return if (item.size > HEAVY) heavy.withLock { read() } else read()
+    }
+
+    /** Two at a time. Out of memory means one picture less, not the end of the app. */
+    private suspend fun decode(make: () -> Bitmap?): Bitmap? = decoding.withPermit {
+        withContext(Dispatchers.Default) {
+            try {
+                make()
+            } catch (e: OutOfMemoryError) {
+                forgetMemory()
+                null
+            } catch (e: RuntimeException) {
+                null
+            }
+        }
+    }
+
+    private fun stored(key: String): ByteArray? = runCatching { library.local { FamilyCore.cacheGet(it, key) } }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** Keeps a copy on the box; a failure costs only another read from the NAS later. */
+    private fun save(key: String, bitmap: Bitmap) {
+        runCatching { Pictures.jpeg(bitmap) }.getOrNull()?.let { put(key, it) }
+    }
+
+    private fun put(key: String, data: ByteArray) {
+        runCatching { library.local { FamilyCore.cachePut(it, key, data) } }
+    }
+
+    private fun short(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF shl 8) or (b[i + 1].toInt() and 0xFF)
+
+    /** Size and time are part of the name: a file that was replaced gets a new picture. */
+    private fun tileKey(item: MediaItem) = "t1|${item.path}|${item.size}|${item.mtime}"
+    private fun screenKey(item: MediaItem) = "s1|${item.path}|${item.size}|${item.mtime}"
+
+    private companion object {
+        const val TILE_BYTES = 24 * 1024 * 1024
+        const val SCREENS = 3
+        const val TILE_W = 320
+        const val TILE_H = 213
+        /** a video fits into this square: 480x270 lying, 270x480 standing */
+        const val VIDEO_TILE = 480
+        const val SCREEN_W = 1920
+        const val SCREEN_H = 1080
+        const val PREVIEW_HEAD = 6
+        const val MAX_FILE = 64L * 1024 * 1024
+        const val HEAVY = 12L * 1024 * 1024
+        const val ATTEMPTS = 3
+        const val AHEAD = 48
+        /** the NAS was away for a moment; the file is not to blame */
+        val PASSING = setOf("offline", "timeout", "cancelled", "auth")
+    }
+}
+
+/**
+ * A picture of the archive that fills its place, cut at the edges. A dark placeholder until it is there. Loading goes on
+ * when the tile scrolls away, but one that has not started yet is dropped.
+ */
+@Composable
+fun NasTile(item: MediaItem?, modifier: Modifier = Modifier) {
+    val images = LocalServices.current.images
+    // keyed by the file: a tile used again for another item never shows the old picture under the new name
+    var picture by remember(item?.path, item?.mtime) { mutableStateOf<ImageBitmap?>(item?.let(images::ready)?.asImageBitmap()) }
+    LaunchedEffect(item?.path, item?.mtime) {
+        if (item != null && picture == null) picture = images.tile(item)?.asImageBitmap()
+    }
+    Box(modifier.background(Placeholder)) {
+        picture?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
+private val Placeholder = Color(0xFF1B1F27)

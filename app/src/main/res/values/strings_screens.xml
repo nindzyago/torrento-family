@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- main screen, folders, grid, sign-in, settings -->
+<resources>
+    <!-- main screen -->
+    <string name="header_voice">Voice</string>
+    <string name="header_favorites">Favourites</string>
+    <string name="header_frame">Photo frame</string>
+    <string name="header_settings">Settings</string>
+    <string name="all_folders">All folders</string>
+    <string name="all_items">All</string>
+    <string name="first_title">Looking through the archive</string>
+    <string name="first_hint">The first films will appear in a few seconds. Counting everything takes a couple of minutes, but you can already watch.</string>
+    <string name="empty_title">No trips found</string>
+    <string name="empty_hint">There are no folders with photos or videos here. Check the shared folder in Settings, NAS.</string>
+
+    <!-- state of the NAS and errors -->
+    <string name="note_waking">The disk is waking up, up to 30 seconds</string>
+    <string name="note_offline">The NAS does not answer</string>
+    <string name="note_denied">The NAS does not let us into this folder</string>
+    <string name="note_no_share">The shared folder is not on the NAS</string>
+    <string name="error_auth_title">The NAS did not accept the password</string>
+    <string name="error_auth_hint">The password may have been changed. Enter it again: Settings, NAS.</string>
+    <string name="error_offline_hint">Check that the NAS is on and in the same network as the TV. The connection comes back by itself.</string>
+    <string name="error_denied_hint">This user may not read this folder. Access is given in the settings of the NAS.</string>
+    <string name="error_notfound_hint">It may have been moved or renamed.</string>
+    <string name="enter_password">Enter the password</string>
+    <string name="try_again">Try again</string>
+    <string name="back">Back</string>
+
+    <!-- folders and grid -->
+    <string name="row_all">Everything together</string>
+    <string name="row_loose">Pictures without a folder</string>
+    <string name="folder_failed">This folder could not be opened</string>
+    <string name="counting">counting the pictures</string>
+    <string name="counts_none">no photos or videos</string>
+    <string name="counts_both">%1$s and %2$s</string>
+    <string name="play_all">Play in order</string>
+    <string name="play_shuffled">Shuffle</string>
+    <string name="opening">opening the album</string>
+    <string name="position">item %1$s of %2$s</string>
+    <string name="album_empty">There is nothing here</string>
+    <string name="album_empty_hint">There are no photos or videos in this folder.</string>
+    <string name="favorites_empty">There are no favourites yet</string>
+    <string name="favorites_empty_hint">While watching a photo or a video press down twice and choose “Add to favourites”.</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
+    </plurals>
+    <plurals name="videos_count">
+        <item quantity="one">%1$s video</item>
+        <item quantity="other">%1$s videos</item>
+    </plurals>
+
+    <!-- sign-in -->
+    <string name="setup_title">Connect to the family archive</string>
+    <string name="setup_address">NAS address</string>
+    <string name="setup_address_hint">for example 192.168.1.10</string>
+    <string name="setup_user">User</string>
+    <string name="setup_user_hint">the same as on the NAS</string>
+    <string name="setup_password">Password</string>
+    <string name="setup_password_hint">press OK to type</string>
+    <string name="setup_share">Shared folder</string>
+    <string name="setup_share_hint">where the photos and videos are</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="setup_found">Found in the network</string>
+    <string name="setup_waking">If the disk of the NAS is asleep, this takes up to 30 seconds.</string>
+    <string name="setup_read_only">The app only reads: it changes and deletes nothing on the NAS. The password stays on this box.</string>
+    <string name="setup_missing">Fill in: %1$s</string>
+    <string name="setup_error_auth">Wrong user or password. Check them before the next try: after several mistakes the NAS may block this box for a while.</string>
+    <string name="setup_error_share">The NAS answers, but there is no shared folder “%1$s” on it.</string>
+    <string name="setup_error_denied">The login is right, but this user may not read the folder “%1$s”.</string>
+    <string name="setup_error_offline">Nobody answers at %1$s. Check the address and that the NAS is on.</string>
+    <string name="setup_error_timeout">The NAS is thinking for too long. Its disk may have been asleep: try again.</string>
+    <string name="setup_error_again">It did not work, try again.</string>
+    <string name="setup_error_other">It did not work (%1$s). Check that SMB is on in the settings of the NAS.</string>
+
+    <!-- settings -->
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="settings_films">Main screen</string>
+    <string name="settings_films_title">What to show on the main screen</string>
+    <string name="settings_films_hint">The other sections stay in “All folders”.</string>
+    <string name="settings_films_later">The sections will appear when the NAS answers.</string>
+    <string name="frame_seconds_title">Change the photo every</string>
+    <string name="seconds">%1$d s</string>
+    <string name="frame_clock">Show the clock</string>
+    <string name="frame_source_title">What to show</string>
+    <string name="frame_source_films">Everything from the main screen</string>
+    <string name="settings_storage">Storage</string>
+    <string name="storage_size">Pictures take %1$s MB of %2$d</string>
+    <string name="storage_hint">Small copies are kept on the box so that albums open at once. The oldest ones are removed by themselves. The archive on the NAS is not touched.</string>
+    <string name="storage_clear">Clear</string>
+    <string name="storage_cleared">Cleared</string>
+    <string name="settings_nas" translatable="false">NAS</string>
+    <string name="nas_online">Connected</string>
+    <string name="nas_counting">Connected, counting albums: %1$s of %2$s</string>
+    <string name="nas_check">Check the connection</string>
+    <string name="nas_change">Change the address or password</string>
+    <string name="nas_sign_out">Sign out</string>
+    <string name="nas_sign_out_sure">Press again to sign out</string>
+    <string name="nas_sign_out_hint">The box will forget the password and the copies of the pictures. Nothing changes on the NAS.</string>
+    <string name="settings_language">Language</string>
+    <string name="language_auto">As on the box (%1$s)</string>
+    <string name="settings_about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_read_only">Shows the family photos and videos from the NAS at home. It changes and deletes nothing there, and contacts nobody but the NAS.</string>
+</resources>

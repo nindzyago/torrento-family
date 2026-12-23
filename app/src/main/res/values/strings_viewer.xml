@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- viewer, photo frame, voice search -->
+<resources>
+    <string name="viewer_counter">%1$s of %2$s</string>
+    <string name="viewer_show_on">Slideshow is on</string>
+    <string name="viewer_show_off">Slideshow is paused</string>
+    <string name="viewer_favorite_add">Add to favourites</string>
+    <string name="viewer_favorite_remove">Remove from favourites</string>
+    <string name="viewer_cover_set">Make it the cover</string>
+    <string name="viewer_cover_is">This is the cover</string>
+    <string name="viewer_original">Original</string>
+    <string name="viewer_light">Light copy</string>
+    <string name="viewer_light_playing">light copy</string>
+    <string name="viewer_restart">From the start</string>
+    <string name="viewer_loading">Loading…</string>
+    <string name="viewer_empty">There are no photos or videos here</string>
+    <string name="viewer_failed">This folder could not be read. OK to try again</string>
+    <string name="viewer_offline_retry">The NAS does not answer. OK to try again</string>
+    <string name="viewer_no_picture">This photo cannot be shown</string>
+    <string name="viewer_video_unsupported">This video needs a copy made on the Mac</string>
+    <string name="viewer_video_missing">This video cannot be opened: the file is gone or may not be read</string>
+
+    <string name="frame_label">Photo frame</string>
+    <string name="frame_favorites">Favourites</string>
+    <string name="frame_loading">Getting the photos ready…</string>
+    <string name="frame_empty">There are no photos to show yet</string>
+
+    <string name="voice_retry">Didn’t catch that, listening again…</string>
+    <string name="voice_warming">Turning on the remote’s microphone…</string>
+    <string name="voice_ready">Say which trip to find</string>
+    <string name="voice_speaking">Listening…</string>
+    <string name="voice_recognizing">Recognizing…</string>
+    <string name="voice_done">Got it</string>
+    <string name="voice_failed">That didn’t work</string>
+    <string name="voice_no_sound">The remote’s audio did not reach the box. Press “Try again” and start speaking after a second.</string>
+    <string name="voice_not_understood">Heard something but could not make out the words (%s). Try again, a bit closer to the remote.</string>
+    <string name="voice_err_empty">empty result</string>
+    <string name="voice_err_no_match">couldn’t make out the words</string>
+    <string name="voice_err_timeout">didn’t hear any speech</string>
+    <string name="voice_err_audio">microphone error</string>
+    <string name="voice_err_network">no connection to the recognizer</string>
+    <string name="voice_err_busy">the recognizer is busy</string>
+    <string name="voice_err_permission">no microphone access</string>
+    <string name="voice_err_other">error %d</string>
+    <string name="voice_again">Try again</string>
+    <string name="voice_back">Back — cancel</string>
+    <string name="voice_found">Found for “%s”</string>
+    <string name="voice_not_found">Nothing found for “%s”</string>
+    <string name="voice_not_found_hint">Say the name of a trip, a place or a year</string>
+    <string name="voice_unavailable">Voice search does not work on this box</string>
+    <string name="voice_unavailable_hint">It has no speech recognition: install or update the Google app</string>
+</resources>

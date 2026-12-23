@@ -1,0 +1,416 @@
+package io.github.nindzyago.torrentofamily.ui
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.R
+import io.github.nindzyago.torrentofamily.core.NasException
+import io.github.nindzyago.torrentofamily.data.Accounts
+import io.github.nindzyago.torrentofamily.data.Nas
+import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
+import io.github.nindzyago.torrentofamily.ui.viewer.remoteKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.Inet4Address
+
+private const val DEFAULT_SHARE = "Media"
+
+private enum class Field(val label: Int, val hint: Int, val keyboard: KeyboardType) {
+    Address(R.string.setup_address, R.string.setup_address_hint, KeyboardType.Uri),
+    User(R.string.setup_user, R.string.setup_user_hint, KeyboardType.Ascii),
+    Password(R.string.setup_password, R.string.setup_password_hint, KeyboardType.Password),
+    Share(R.string.setup_share, R.string.setup_share_hint, KeyboardType.Text),
+}
+
+/**
+ * The login of the NAS. A field is a button until OK is pressed on it: otherwise every step through the form would throw
+ * the system keyboard over it. While one is edited it moves to the top, because the keyboard takes the lower half.
+ */
+@Composable
+internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val library = LocalServices.current.library
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    var values by remember { mutableStateOf(mapOf(Field.Share to DEFAULT_SHARE)) }
+    var editing by remember { mutableStateOf<Field?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf<Job?>(null) }
+    var slow by remember { mutableStateOf(false) }
+    val busy = checking != null
+    val focus = remember { Field.entries.associateWith { FocusRequester() } }
+    val connect = remember { FocusRequester() }
+    val input = remember { FocusRequester() }
+    fun value(f: Field) = values[f].orEmpty()
+
+    // a login that stopped working: everything but the password is still right
+    LaunchedEffect(Unit) {
+        val saved = withContext(Dispatchers.IO) { Accounts(context.applicationContext).load() }
+        if (saved != null && saved.kind == "smb" && value(Field.Address).isEmpty()) {
+            values = mapOf(Field.Address to saved.host, Field.User to saved.user, Field.Share to saved.share)
+            // after FocusAtStart
+            delay(100)
+            runCatching { focus.getValue(Field.Password).requestFocus() }
+        }
+    }
+    FocusAtStart(focus.getValue(Field.Address))
+    LaunchedEffect(editing) {
+        if (editing == null) return@LaunchedEffect
+        delay(50)
+        runCatching { input.requestFocus() }
+        keyboard?.show()
+    }
+    LaunchedEffect(busy) {
+        slow = false
+        if (busy) {
+            delay(4_000)
+            slow = true
+        }
+    }
+
+    fun finish(to: FocusRequester) {
+        keyboard?.hide()
+        runCatching { to.requestFocus() }
+        editing = null
+    }
+
+    /** The key in the corner of the system keyboard: on to the next empty field, then to the button. */
+    fun next(f: Field) {
+        val empty = Field.entries.drop(f.ordinal + 1).firstOrNull { value(it).isEmpty() }
+        if (empty != null) editing = empty else finish(connect)
+    }
+
+    fun check() {
+        if (busy) return
+        val (address, share) = typedAddress(value(Field.Address))
+        if (share != null) values = values + mapOf(Field.Address to address, Field.Share to share)
+        val missing = when {
+            address.isEmpty() -> Field.Address
+            value(Field.User).isBlank() -> Field.User
+            else -> null
+        }
+        if (missing != null) {
+            error = context.getString(R.string.setup_missing, context.getString(missing.label))
+            finish(focus.getValue(missing))
+            return
+        }
+        val folder = value(Field.Share).trim().trim('/', '\\').ifEmpty { DEFAULT_SHARE }
+        error = null
+        checking = scope.launch {
+            try {
+                library.connect(Nas("smb", address, folder, value(Field.User).trim(), value(Field.Password)))
+                onDone()
+            } catch (e: NasException) {
+                error = context.setupError(e.code, address, folder)
+                // OK pressed twice more with the same password, and the NAS would lock the box out
+                if (e.code == "auth") runCatching { focus.getValue(Field.Password).requestFocus() }
+            } finally {
+                if (checking === coroutineContext[Job]) checking = null
+            }
+        }
+    }
+
+    val shift = editing?.let { -it.ordinal * FIELD_STEP } ?: 0
+    Box(
+        Modifier.fillMaxSize().background(Palette.Bg).onBack {
+            when {
+                editing != null -> finish(focus.getValue(editing ?: Field.Address))
+                // the request itself may hang until the disk wakes up; nobody has to watch that
+                busy -> {
+                    checking?.cancel()
+                    checking = null
+                }
+                else -> onCancel()
+            }
+        },
+    ) {
+        Column(Modifier.offset(ScreenGutter, (28 + shift).dp).width(520.dp)) {
+            Text(stringResource(R.string.setup_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+            Spacer(Modifier.height(18.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field.entries.forEach { f ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FieldRow(
+                            field = f,
+                            value = value(f),
+                            editing = editing == f,
+                            hidden = f == Field.Password && !visible,
+                            input = input,
+                            modifier = Modifier.width(if (f == Field.Password) 390.dp else 520.dp).focusRequester(focus.getValue(f)),
+                            onChange = { text ->
+                                values = values + (f to text)
+                                error = null
+                            },
+                            onEdit = { if (!busy) editing = f },
+                            onNext = { next(f) },
+                            onLeave = { by -> finish(Field.entries.getOrNull(f.ordinal + by)?.let { focus.getValue(it) } ?: if (by > 0) connect else focus.getValue(f)) },
+                        )
+                        if (f == Field.Password) {
+                            Spacer(Modifier.width(ButtonGap))
+                            val show = stringResource(R.string.show)
+                            val hide = stringResource(R.string.hide)
+                            TvButton(if (visible) hide else show, { visible = !visible }, sizedFor = listOf(show, hide))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            val idle = stringResource(R.string.connect)
+            val working = stringResource(R.string.connecting)
+            TvButton(if (busy) working else idle, ::check, Modifier.focusRequester(connect), primary = true, large = true, sizedFor = listOf(idle, working))
+            Spacer(Modifier.height(14.dp))
+            val note = error
+            when {
+                note != null -> Text(note, fontSize = 16.sp, color = Palette.Warn, lineHeight = 22.sp)
+                busy && slow -> Text(stringResource(R.string.setup_waking), fontSize = 16.sp, color = Palette.Muted, lineHeight = 22.sp)
+                else -> Text(stringResource(R.string.setup_read_only), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+            }
+        }
+        val found = rememberFound()
+        // nobody types an address that has been found
+        LaunchedEffect(found.size) {
+            if (found.size == 1 && editing == null && value(Field.Address).isEmpty()) values = values + (Field.Address to found[0].address)
+        }
+        if (editing == null) FoundList(found, Modifier.offset(616.dp, 28.dp).width(296.dp)) { box ->
+            values = values + (Field.Address to box.address)
+            error = null
+            runCatching { focus.getValue(if (value(Field.User).isEmpty()) Field.User else Field.Password).requestFocus() }
+        }
+    }
+}
+
+/** From one field to the next, see [SetupScreen]. */
+private const val FIELD_STEP = 60
+
+private fun Context.setupError(code: String, address: String, share: String): String = when (code) {
+    "auth" -> getString(R.string.setup_error_auth)
+    "notfound" -> getString(R.string.setup_error_share, share)
+    "denied" -> getString(R.string.setup_error_denied, share)
+    "offline" -> getString(R.string.setup_error_offline, address)
+    "timeout" -> getString(R.string.setup_error_timeout)
+    "cancelled" -> getString(R.string.setup_error_again)
+    else -> getString(R.string.setup_error_other, code)
+}
+
+@Composable
+private fun FieldRow(
+    field: Field,
+    value: String,
+    editing: Boolean,
+    hidden: Boolean,
+    input: FocusRequester,
+    modifier: Modifier,
+    onChange: (String) -> Unit,
+    onEdit: () -> Unit,
+    onNext: () -> Unit,
+    onLeave: (by: Int) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val lit = focused || editing
+    Row(
+        modifier
+            .height(50.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = null, indication = null, onClick = onEdit)
+            .background(if (lit) Palette.SurfaceHi else Palette.Glass, Radius.M)
+            .border(if (lit) 2.dp else 1.dp, if (lit) Palette.Accent else Palette.Line, Radius.M)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(field.label), fontSize = Type.Caption, color = Palette.Muted, maxLines = 1, modifier = Modifier.width(118.dp))
+        if (editing) {
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(input)
+                    .onPreviewKeyEvent { ev ->
+                        // the keyboard keeps the arrows to itself while it is open; when they come here, it is closed
+                        val key = remoteKey(ev.key.nativeKeyCode)
+                        val down = ev.type == KeyEventType.KeyDown
+                        when (key) {
+                            RemoteKey.Up, RemoteKey.Down -> {
+                                if (down) onLeave(if (key == RemoteKey.Up) -1 else 1)
+                                true
+                            }
+                            RemoteKey.Ok -> if (ev.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER) {
+                                if (!down) keyboard?.show()
+                                true
+                            } else {
+                                false
+                            }
+                            else -> false
+                        }
+                    },
+                singleLine = true,
+                textStyle = TextStyle(color = Palette.Text, fontSize = Type.Body),
+                cursorBrush = SolidColor(Palette.Accent),
+                visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = field.keyboard, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onAny = { onNext() }),
+            )
+        } else {
+            val text = when {
+                value.isEmpty() -> stringResource(field.hint)
+                hidden -> "•".repeat(value.length.coerceAtMost(24))
+                else -> value
+            }
+            Text(
+                text, fontSize = if (value.isEmpty()) Type.Caption else Type.Body, color = if (value.isEmpty()) Palette.Muted else Palette.Text,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FoundList(found: List<FoundNas>, modifier: Modifier, onPick: (FoundNas) -> Unit) {
+    if (found.isEmpty()) return
+    Column(modifier) {
+        Text(stringResource(R.string.setup_found), fontSize = Type.Title, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Spacer(Modifier.height(24.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            found.take(5).forEach { box ->
+                TvCard({ onPick(box) }, Modifier.width(296.dp)) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TvIcon(Icon.Nas, Palette.AccentSoft, 22.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(box.name, fontSize = 16.sp, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(box.address, fontSize = Type.Caption, color = Palette.Muted, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class FoundNas(val name: String, val address: String)
+
+/** File servers that announce themselves in the home network, while the screen is open. */
+@Composable
+private fun rememberFound(): List<FoundNas> {
+    val app = LocalContext.current.applicationContext
+    val found = remember { mutableStateListOf<FoundNas>() }
+    DisposableEffect(app) {
+        val search = NasSearch(app) { box -> if (found.none { it.address == box.address }) found += box }
+        search.start()
+        onDispose { search.stop() }
+    }
+    return found
+}
+
+/** Bonjour search for SMB servers. The system resolves one name at a time, so the others wait in [queue]. Main thread only. */
+private class NasSearch(context: Context, private val onFound: (FoundNas) -> Unit) {
+    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val queue = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+    private var stopped = false
+
+    private val listener = object : NsdManager.DiscoveryListener {
+        override fun onServiceFound(info: NsdServiceInfo) {
+            main.post {
+                queue += info
+                resolveNext()
+            }
+        }
+        override fun onServiceLost(info: NsdServiceInfo) = Unit
+        override fun onDiscoveryStarted(type: String) = Unit
+        override fun onDiscoveryStopped(type: String) = Unit
+        override fun onStartDiscoveryFailed(type: String, code: Int) = Unit
+        override fun onStopDiscoveryFailed(type: String, code: Int) = Unit
+    }
+
+    /** Without the search the address can still be typed, so its failures are not worth a word. */
+    fun start() {
+        runCatching { nsd?.discoverServices("_smb._tcp", NsdManager.PROTOCOL_DNS_SD, listener) }
+    }
+
+    fun stop() {
+        stopped = true
+        runCatching { nsd?.stopServiceDiscovery(listener) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveNext() {
+        if (resolving || stopped) return
+        val info = queue.removeFirstOrNull() ?: return
+        resolving = true
+        val answer = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(info: NsdServiceInfo, code: Int) = done(null)
+            override fun onServiceResolved(info: NsdServiceInfo) {
+                val address = (info.host as? Inet4Address)?.hostAddress
+                done(address?.let { FoundNas(info.serviceName, if (info.port in setOf(0, Nas.SMB_PORT)) it else "$it:${info.port}") })
+            }
+        }
+        if (runCatching { nsd?.resolveService(info, answer) }.isFailure) done(null)
+    }
+
+    private fun done(box: FoundNas?) {
+        main.post {
+            resolving = false
+            if (box != null && !stopped) onFound(box)
+            resolveNext()
+        }
+    }
+}

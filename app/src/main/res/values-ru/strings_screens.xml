@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- main screen, folders, grid, sign-in, settings -->
+<resources>
+    <!-- main screen -->
+    <string name="header_voice">Голосом</string>
+    <string name="header_favorites">Избранное</string>
+    <string name="header_frame">Фоторамка</string>
+    <string name="header_settings">Настройки</string>
+    <string name="all_folders">Все папки</string>
+    <string name="all_items">Все</string>
+    <string name="first_title">Смотрю, что есть в архиве</string>
+    <string name="first_hint">Первые поездки появятся через несколько секунд. Посчитать всё займёт пару минут, но смотреть можно сразу.</string>
+    <string name="empty_title">Поездок не нашлось</string>
+    <string name="empty_hint">Здесь нет папок с фото и видео. Проверь общую папку: Настройки, NAS.</string>
+
+    <!-- state of the NAS and errors -->
+    <string name="note_waking">Диск просыпается, до 30 секунд</string>
+    <string name="note_offline">NAS не отвечает</string>
+    <string name="note_denied">NAS не пускает в эту папку</string>
+    <string name="note_no_share">Общей папки на NAS нет</string>
+    <string name="error_auth_title">NAS не принял пароль</string>
+    <string name="error_auth_hint">Возможно, пароль сменили. Введи его заново: Настройки, NAS.</string>
+    <string name="error_offline_hint">Проверь, что NAS включён и что он в той же сети, что и телевизор. Связь восстановится сама.</string>
+    <string name="error_denied_hint">У этого пользователя нет прав на папку. Доступ открывают в настройках NAS.</string>
+    <string name="error_notfound_hint">Возможно, её перенесли или переименовали.</string>
+    <string name="enter_password">Ввести пароль</string>
+    <string name="try_again">Ещё раз</string>
+    <string name="back">Назад</string>
+
+    <!-- folders and grid -->
+    <string name="row_all">Всё вместе</string>
+    <string name="row_loose">Снимки без папки</string>
+    <string name="folder_failed">Не получилось открыть папку</string>
+    <string name="counting">считаю снимки</string>
+    <string name="counts_none">нет фото и видео</string>
+    <string name="counts_both">%1$s и %2$s</string>
+    <string name="play_all">Смотреть подряд</string>
+    <string name="play_shuffled">Вперемешку</string>
+    <string name="opening">открываю альбом</string>
+    <string name="position">снимок %1$s из %2$s</string>
+    <string name="album_empty">Здесь пусто</string>
+    <string name="album_empty_hint">В этой папке нет фото и видео.</string>
+    <string name="favorites_empty">В избранном пока пусто</string>
+    <string name="favorites_empty_hint">Во время просмотра нажми вниз два раза и выбери «В избранное».</string>
+    <plurals name="photos_count">
+        <item quantity="one">%1$s фото</item>
+        <item quantity="few">%1$s фото</item>
+        <item quantity="many">%1$s фото</item>
+        <item quantity="other">%1$s фото</item>
+    </plurals>
+    <plurals name="videos_count">
+        <item quantity="one">%1$s видео</item>
+        <item quantity="few">%1$s видео</item>
+        <item quantity="many">%1$s видео</item>
+        <item quantity="other">%1$s видео</item>
+    </plurals>
+
+    <!-- sign-in -->
+    <string name="setup_title">Подключение к семейному архиву</string>
+    <string name="setup_address">Адрес NAS</string>
+    <string name="setup_address_hint">например 192.168.1.10</string>
+    <string name="setup_user">Пользователь</string>
+    <string name="setup_user_hint">такой же, как на NAS</string>
+    <string name="setup_password">Пароль</string>
+    <string name="setup_password_hint">нажми OK, чтобы ввести</string>
+    <string name="setup_share">Общая папка</string>
+    <string name="setup_share_hint">где лежат фото и видео</string>
+    <string name="show">Показать</string>
+    <string name="hide">Скрыть</string>
+    <string name="connect">Подключиться</string>
+    <string name="connecting">Подключаюсь…</string>
+    <string name="setup_found">Нашлось в сети</string>
+    <string name="setup_waking">Если диск NAS спит, это займёт до 30 секунд.</string>
+    <string name="setup_read_only">Приложение только читает: на NAS ничего не меняет и не удаляет. Пароль остаётся на этой приставке.</string>
+    <string name="setup_missing">Заполни поле «%1$s»</string>
+    <string name="setup_error_auth">Неверный пользователь или пароль. Проверь их перед новой попыткой: после нескольких ошибок NAS может на время заблокировать приставку.</string>
+    <string name="setup_error_share">NAS отвечает, но общей папки «%1$s» на нём нет.</string>
+    <string name="setup_error_denied">Вход верный, но у этого пользователя нет прав на папку «%1$s».</string>
+    <string name="setup_error_offline">По адресу %1$s никто не отвечает. Проверь адрес и включён ли NAS.</string>
+    <string name="setup_error_timeout">NAS отвечает слишком долго. Возможно, диск спал: попробуй ещё раз.</string>
+    <string name="setup_error_again">Не получилось, попробуй ещё раз.</string>
+    <string name="setup_error_other">Не получилось (%1$s). Проверь, что на NAS включён SMB.</string>
+
+    <!-- settings -->
+    <string name="on">Вкл</string>
+    <string name="off">Выкл</string>
+    <string name="settings_films">Главный экран</string>
+    <string name="settings_films_title">Что показывать на главном экране</string>
+    <string name="settings_films_hint">Остальные разделы остаются во «Всех папках».</string>
+    <string name="settings_films_later">Разделы появятся, когда ответит NAS.</string>
+    <string name="frame_seconds_title">Менять снимок каждые</string>
+    <string name="seconds">%1$d с</string>
+    <string name="frame_clock">Показывать часы</string>
+    <string name="frame_source_title">Что показывать</string>
+    <string name="frame_source_films">Всё с главного экрана</string>
+    <string name="settings_storage">Память</string>
+    <string name="storage_size">Картинки занимают %1$s МБ из %2$d</string>
+    <string name="storage_hint">Маленькие копии лежат на приставке, чтобы альбомы открывались сразу. Старые удаляются сами. Архив на NAS не затрагивается.</string>
+    <string name="storage_clear">Очистить</string>
+    <string name="storage_cleared">Очищено</string>
+    <string name="nas_online">На связи</string>
+    <string name="nas_counting">На связи, считаю альбомы: %1$s из %2$s</string>
+    <string name="nas_check">Проверить связь</string>
+    <string name="nas_change">Сменить адрес или пароль</string>
+    <string name="nas_sign_out">Выйти</string>
+    <string name="nas_sign_out_sure">Нажми ещё раз, чтобы выйти</string>
+    <string name="nas_sign_out_hint">Приставка забудет пароль и копии картинок. На NAS ничего не изменится.</string>
+    <string name="settings_language">Язык</string>
+    <string name="language_auto">Как на приставке (%1$s)</string>
+    <string name="settings_about">О приложении</string>
+    <string name="about_version">Версия %1$s</string>
+    <string name="about_read_only">Показывает семейные фото и видео с домашнего NAS. Ничего там не меняет и не удаляет и обращается только к NAS.</string>
+</resources>

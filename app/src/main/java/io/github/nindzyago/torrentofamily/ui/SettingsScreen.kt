@@ -1,0 +1,307 @@
+package io.github.nindzyago.torrentofamily.ui
+
+import android.app.Activity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.AppLanguage
+import io.github.nindzyago.torrentofamily.R
+import io.github.nindzyago.torrentofamily.data.Accounts
+import io.github.nindzyago.torrentofamily.data.Connection
+import io.github.nindzyago.torrentofamily.data.FrameSource
+import io.github.nindzyago.torrentofamily.data.Library
+import io.github.nindzyago.torrentofamily.data.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal enum class SettingsSection(val label: Int, val icon: Icon) {
+    Films(R.string.settings_films, Icon.Film),
+    Frame(R.string.header_frame, Icon.Frame),
+    Storage(R.string.settings_storage, Icon.Disk),
+    Nas(R.string.settings_nas, Icon.Nas),
+    Language(R.string.settings_language, Icon.Globe),
+    About(R.string.settings_about, Icon.Info),
+}
+
+/** The open section, also after the sign-in screen or a change of the language. */
+internal class SettingsState {
+    var section by mutableStateOf(SettingsSection.Films)
+}
+
+/** Sections on the left (the highlight opens them), what is in them on the right. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun SettingsScreen(state: SettingsState, nav: Nav) {
+    val focus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
+    FocusAtStart(focus.getValue(state.section))
+    Column(Modifier.fillMaxSize().background(Palette.Bg).onBack(nav::back).padding(horizontal = ScreenGutter).padding(top = 28.dp)) {
+        Text(stringResource(R.string.header_settings), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Spacer(Modifier.height(24.dp))
+        Row(Modifier.fillMaxSize()) {
+            // coming back from the right side lands on the open section, not on whichever one is nearest
+            Column(
+                Modifier.width(230.dp).focusProperties { enter = { focus.getValue(state.section) } }.focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SettingsSection.entries.forEach { s ->
+                    SectionItem(s, state.section == s, Modifier.focusRequester(focus.getValue(s))) { state.section = s }
+                }
+            }
+            Spacer(Modifier.width(36.dp))
+            // each section starts from its top
+            key(state.section) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp).padding(top = 4.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when (state.section) {
+                        SettingsSection.Films -> FilmsSection()
+                        SettingsSection.Frame -> FrameSection()
+                        SettingsSection.Storage -> StorageSection()
+                        SettingsSection.Nas -> NasSection(nav)
+                        SettingsSection.Language -> LanguageSection()
+                        SettingsSection.About -> AboutSection()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionItem(section: SettingsSection, selected: Boolean, modifier: Modifier, onFocus: () -> Unit) {
+    val color = if (selected) Palette.Text else Palette.Muted
+    Surface(
+        onClick = onFocus,
+        modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(Radius.M),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Palette.Glass else Color.Transparent,
+            contentColor = color,
+            focusedContainerColor = Palette.SurfaceHi,
+            focusedContentColor = Palette.Text,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, if (selected) Palette.Line else Color.Transparent), shape = Radius.M),
+            focusedBorder = Border(BorderStroke(2.dp, Palette.Accent), shape = Radius.M),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            TvIcon(section.icon, color, 18.dp)
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(section.label), fontSize = Type.Body, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, subtitle: String? = null) {
+    Column {
+        Text(title, fontSize = Type.Title, fontWeight = FontWeight.Bold, color = Palette.Text)
+        if (subtitle != null) Text(subtitle, fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+    }
+}
+
+/** A line with a switch; the whole line takes the focus. */
+@Composable
+private fun SwitchRow(title: String, on: Boolean, onToggle: () -> Unit) {
+    TvCard(onToggle, Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(if (on) R.string.on else R.string.off), fontSize = Type.Caption, color = Palette.Muted)
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier.size(38.dp, 22.dp).background(if (on) Palette.Accent else Color(0xFF3A3F4B), CircleShape).padding(3.dp),
+                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+            ) { Box(Modifier.size(16.dp).background(Color.White, CircleShape)) }
+        }
+    }
+}
+
+/** One of several. */
+@Composable
+private fun RadioRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    TvCard(onClick, Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(18.dp).border(2.dp, if (selected) Palette.Accent else Palette.Muted, CircleShape), contentAlignment = Alignment.Center) {
+                if (selected) Box(Modifier.size(8.dp).background(Palette.Accent, CircleShape))
+            }
+            Spacer(Modifier.width(16.dp))
+            Text(title, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Which sections of the archive give films to the main screen. */
+@Composable
+private fun FilmsSection() {
+    val services = LocalServices.current
+    val library by services.library.state.collectAsState()
+    val choices by services.settings.choices.collectAsState()
+    SectionHeader(stringResource(R.string.settings_films_title), stringResource(R.string.settings_films_hint))
+    if (library.sections.isEmpty()) Text(stringResource(R.string.settings_films_later), fontSize = Type.Body, color = Palette.Muted)
+    library.sections.forEach { section ->
+        // what the user has not decided, the core has: films are there or not
+        val on = choices.cinema[section.path] ?: remember(section.path, library.films) { library.films.any { it.path.startsWith(section.path + "/") } }
+        SwitchRow(section.title, on) { services.settings.update { it.copy(cinema = it.cinema + (section.path to !on)) } }
+    }
+}
+
+@Composable
+private fun FrameSection() {
+    val services = LocalServices.current
+    val library by services.library.state.collectAsState()
+    val choices by services.settings.choices.collectAsState()
+    val frame = choices.frame
+    fun pick(source: FrameSource) = services.settings.update { it.copy(frame = it.frame.copy(source = source)) }
+    SectionHeader(stringResource(R.string.frame_seconds_title))
+    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+        Settings.SECONDS.forEach { s ->
+            TvButton(stringResource(R.string.seconds, s), { services.settings.update { it.copy(frame = it.frame.copy(seconds = s)) } }, selected = frame.seconds == s)
+        }
+    }
+    SwitchRow(stringResource(R.string.frame_clock), frame.clock) { services.settings.update { it.copy(frame = it.frame.copy(clock = !frame.clock)) } }
+    Spacer(Modifier.height(6.dp))
+    SectionHeader(stringResource(R.string.frame_source_title))
+    RadioRow(stringResource(R.string.frame_source_films), frame.source == FrameSource.Films) { pick(FrameSource.Films) }
+    RadioRow(stringResource(R.string.header_favorites), frame.source == FrameSource.Favorites) { pick(FrameSource.Favorites) }
+    library.sections.forEach { s -> RadioRow(s.title, frame.source == FrameSource.Folder(s.path)) { pick(FrameSource.Folder(s.path)) } }
+    // a folder that is not among the sections any more
+    val other = (frame.source as? FrameSource.Folder)?.path?.takeIf { p -> library.sections.none { it.path == p } }
+    if (other != null) RadioRow(crumbs(other).lastOrNull() ?: other, true) { }
+}
+
+@Composable
+private fun StorageSection() {
+    val services = LocalServices.current
+    val scope = rememberCoroutineScope()
+    var cleared by remember { mutableStateOf(false) }
+    val size by produceState<Long?>(null, cleared) { value = services.library.cacheSize() }
+    val megabytes = size?.let { (it + (1 shl 20) - 1) / (1 shl 20) }
+    SectionHeader(
+        if (megabytes == null) stringResource(R.string.settings_storage) else stringResource(R.string.storage_size, grouped(megabytes.toInt()), Library.CACHE_MB),
+        stringResource(R.string.storage_hint),
+    )
+    val clear = stringResource(R.string.storage_clear)
+    val done = stringResource(R.string.storage_cleared)
+    TvButton(
+        if (cleared) done else clear,
+        {
+            if (!cleared) scope.launch {
+                services.images.clear()
+                cleared = true
+            }
+        },
+        sizedFor = listOf(clear, done),
+    )
+}
+
+@Composable
+private fun NasSection(nav: Nav) {
+    val context = LocalContext.current
+    val library = LocalServices.current.library
+    val state by library.state.collectAsState()
+    val login by produceState<String?>(null, state.signedIn) {
+        value = withContext(Dispatchers.IO) { Accounts(context.applicationContext).load()?.let { if (it.user.isEmpty()) it.host else it.host + ", " + it.user } }
+    }
+    val offline = state.connection as? Connection.Offline
+    SectionHeader(login ?: stringResource(R.string.settings_nas))
+    val scan = state.scan
+    val (dot, status) = when {
+        offline != null || state.connection == Connection.Waking -> Palette.Warn to connectionText(state.connection).orEmpty()
+        state.connection != Connection.Online -> Palette.Muted to stringResource(R.string.connecting)
+        scan != null -> Palette.Good to stringResource(R.string.nas_counting, grouped(scan.first), grouped(scan.second))
+        else -> Palette.Good to stringResource(R.string.nas_online)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).background(dot, CircleShape))
+        Spacer(Modifier.width(12.dp))
+        Text(status, fontSize = Type.Body, color = Palette.Text)
+    }
+    if (offline != null) Text(errorHint(offline.code), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+    Spacer(Modifier.height(4.dp))
+    // always there: a button that disappears when the NAS answers would take the focus with it
+    TvButton(stringResource(R.string.nas_check), { library.retry() })
+    TvButton(stringResource(R.string.nas_change), { nav.open(Screen.Setup) })
+    // the second press signs out: the first may be a slip, and typing the password with a remote takes minutes
+    var sure by remember { mutableStateOf(false) }
+    LaunchedEffect(sure) {
+        if (sure) {
+            delay(5_000)
+            sure = false
+        }
+    }
+    val ask = stringResource(R.string.nas_sign_out)
+    val again = stringResource(R.string.nas_sign_out_sure)
+    TvButton(if (sure) again else ask, { if (sure) library.signOut() else sure = true }, sizedFor = listOf(ask, again))
+    Text(stringResource(R.string.nas_sign_out_hint), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+}
+
+@Composable
+private fun LanguageSection() {
+    val context = LocalContext.current
+    val chosen = remember { AppLanguage.chosen(context) }
+    fun pick(language: AppLanguage.Language?) {
+        if (language == chosen) return
+        AppLanguage.choose(context, language)
+        // the open screens belong to the application, so the new activity shows the same place
+        (context as? Activity)?.recreate()
+    }
+    SectionHeader(stringResource(R.string.settings_language))
+    RadioRow(stringResource(R.string.language_auto, remember { AppLanguage.auto() }.title), chosen == null) { pick(null) }
+    AppLanguage.Language.entries.forEach { l -> RadioRow(l.title, chosen == l) { pick(l) } }
+}
+
+@Composable
+private fun AboutSection() {
+    val context = LocalContext.current
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+    SectionHeader(stringResource(R.string.app_name), stringResource(R.string.about_version, version))
+    Text(stringResource(R.string.about_read_only), fontSize = Type.Body, color = Palette.Text, lineHeight = Type.Headline)
+}
