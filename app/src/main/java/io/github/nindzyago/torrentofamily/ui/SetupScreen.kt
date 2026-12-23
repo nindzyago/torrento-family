@@ -137,7 +137,8 @@ internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
     }
 
     fun check() {
-        if (busy) return
+        // asked from the state itself: a second check with the same password counts as another attempt for the NAS
+        if (checking != null) return
         val (address, share) = typedAddress(value(Field.Address))
         if (share != null) values = values + mapOf(Field.Address to address, Field.Share to share)
         val missing = when {
@@ -213,7 +214,7 @@ internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             val idle = stringResource(R.string.connect)
             val working = stringResource(R.string.connecting)
-            TvButton(if (busy) working else idle, ::check, Modifier.focusRequester(connect), primary = true, large = true, sizedFor = listOf(idle, working))
+            TvButton(if (busy) working else idle, { check() }, Modifier.focusRequester(connect), primary = true, large = true, sizedFor = listOf(idle, working))
             Spacer(Modifier.height(14.dp))
             val note = error
             when {

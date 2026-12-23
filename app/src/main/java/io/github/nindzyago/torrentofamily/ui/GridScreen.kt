@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -202,7 +203,8 @@ private fun Pictures(
         button >= 0 -> stringResource(Buttons[button])
         else -> stringResource(R.string.position, grouped(state.index + 1), grouped(listing?.items?.size ?: 0))
     }
-    RemoteSurface(label, ::onKey, Modifier.background(Palette.Bg)) {
+    // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
+    RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg)) {
         if (instead != null) {
             Message(instead.title, instead.text, instead.button, true)
         } else {

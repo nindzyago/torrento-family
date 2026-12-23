@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -169,7 +170,8 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
         if (row.kind == FolderRow.Kind.Folder) node.subtitle?.takeIf { !node.title.contains(it, ignoreCase = true) } else rowTitle(row),
         countsText(counts.photos, counts.videos),
     ).joinToString(", ")
-    RemoteSurface(if (failed) stringResource(errorButton(error)) else node.title + ", " + about, ::onKey, Modifier.background(Palette.Bg)) {
+    // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
+    RemoteSurface(if (failed) stringResource(errorButton(error)) else node.title + ", " + about, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg)) {
         Box(Modifier.offset(ScreenGutter, 24.dp)) { Logo(32.dp) }
         connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp)) }
         if (failed) {

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -161,7 +162,8 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
         else -> ""
     }
     val label = if (spot.header >= 0) stringResource(HeaderPill.entries[spot.header].label) else "$title, $about"
-    RemoteSurface(label, ::onKey) {
+    // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
+    RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }) {
         Backdrop(
             if (film != null) frames.getOrNull(spot.frame.coerceAtMost(frames.lastIndex)) else section?.frames?.firstOrNull(),
             state, online = library.connection == Connection.Online,
@@ -271,7 +273,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav) {
     val selected = header()
     RemoteSurface(
         if (selected >= 0) stringResource(HeaderPill.entries[selected].label) else "$title. ${button ?: text}",
-        onKey = { key, repeat ->
+        onKey = @DontMemoize { key, repeat ->
             val at = header()
             when (key) {
                 RemoteKey.Back -> {
