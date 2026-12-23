@@ -109,7 +109,9 @@ internal class Frames(private val library: Library) {
             // the very first picture is often black or shows the ground
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val at = (duration / 10).coerceAtMost(3_000L) * 1000
+            // a short clip may have its only whole picture at the very start, and the box looks for one only after the place
             return retriever.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height)
+                ?: if (at > 0) retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height) else null
         } finally {
             runCatching { retriever.release() }
         }
