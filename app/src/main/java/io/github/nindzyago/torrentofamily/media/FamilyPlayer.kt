@@ -325,7 +325,7 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
         val signals = Signals()
         val made = runCatching {
             when (kind) {
-                EngineKind.Media3 -> Media3Engine(app, paths[0], { files.bytes(paths, type.bdav) }, startAt, signals)
+                EngineKind.Media3 -> Media3Engine(app, paths[0], { files.readable(paths, type) }, type.disguise, startAt, signals)
                 EngineKind.Box -> BoxEngine(withContext(Dispatchers.IO) { files.bytes(paths, bdav = false) }, startAt, signals)
             }
         }

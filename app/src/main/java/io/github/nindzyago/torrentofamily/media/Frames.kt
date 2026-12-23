@@ -74,7 +74,16 @@ internal class Frames(private val library: Library) {
                     Pictures.decode(jpeg, 0, 1, hardware = false) { w, h -> Fit.inside(w, h, width, height) }?.let { return Frame.Found(it) }
                 }
             }
-            val bitmap = retrieve(NasMediaDataSource(file, giveUp), width, height)
+            if (type.container == Container.Mp4 && type.codec == "jpeg") {
+                val head = file.take(0, MJPEG_HEAD)
+                val at = Sniff.anyJpeg(head)
+                if (at >= 0) {
+                    val jpeg = head.copyOfRange(at, head.size)
+                    Pictures.decode(jpeg, 0, 1, hardware = false) { w, h -> Fit.inside(w, h, width, height) }?.let { return Frame.Found(it) }
+                }
+            }
+            // the box does not take a still picture out of a camcorder file as it is
+            val bitmap = retrieve(NasMediaDataSource(files.bytes(paths, type.bdav), giveUp), width, height)
             return when {
                 bitmap != null -> Frame.Found(bitmap)
                 giveUp() || refused.get() || files.trouble != null -> Frame.NotNow

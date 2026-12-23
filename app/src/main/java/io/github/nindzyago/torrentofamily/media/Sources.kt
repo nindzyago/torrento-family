@@ -63,6 +63,19 @@ internal class BdavBytes(private val inner: Bytes) : Bytes {
     }
 }
 
+/** A file with some bytes of its header changed, see [Disguise]. */
+internal class PatchedBytes(private val inner: Bytes, private val patches: Map<Long, Byte>) : Bytes {
+    override val size get() = inner.size
+
+    override fun read(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
+        val n = inner.read(offset, buffer, start, length)
+        for ((at, byte) in patches) if (at >= offset && at < offset + n) buffer[start + (at - offset).toInt()] = byte
+        return n
+    }
+
+    override fun close() = inner.close()
+}
+
 /** The VTS_01_1.VOB, VTS_01_2.VOB… of a DVD are one stream cut into pieces of 1 GB. */
 internal class JoinedBytes(private val parts: List<Bytes>) : Bytes {
     /** where every part starts */
@@ -107,6 +120,10 @@ internal class NasFiles(private val library: Library) : AutoCloseable {
     fun forgive() {
         trouble = null
     }
+
+    /** Blocks. The file the way Media3 can read it. */
+    fun readable(paths: List<String>, type: VideoType): Bytes =
+        bytes(paths, type.bdav).let { if (type.disguise == null) it else PatchedBytes(it, type.disguise.patches) }
 
     /** Blocks. [bdav]: without the extra bytes of a camcorder. */
     @Synchronized

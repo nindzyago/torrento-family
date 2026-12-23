@@ -7,12 +7,15 @@ import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.DataReader
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem as PlayerItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -26,6 +29,10 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import io.github.nindzyago.torrentofamily.data.Bytes
 
@@ -94,11 +101,42 @@ private val withMotionJpeg = MediaCodecSelector { mimeType, secure, tunneling ->
     }
 }
 
+/** The other half of a [Disguise]: tells the decoders what the track really is. */
+@OptIn(UnstableApi::class)
+private fun ExtractorsFactory.behind(disguise: Disguise) = ExtractorsFactory {
+    createExtractors().map { reader ->
+        object : Extractor by reader {
+            override fun init(output: ExtractorOutput) = reader.init(object : ExtractorOutput by output {
+                override fun track(id: Int, type: Int): TrackOutput = Unmasked(output.track(id, type), disguise)
+            })
+        }
+    }.toTypedArray<Extractor>()
+}
+
+@OptIn(UnstableApi::class)
+private class Unmasked(private val track: TrackOutput, private val disguise: Disguise) : TrackOutput {
+    override fun format(format: Format) = track.format(
+        if (disguise.read.isEmpty() || format.sampleMimeType != disguise.read) format
+        else format.buildUpon().setSampleMimeType(disguise.real).setPcmEncoding(Format.NO_VALUE).build(),
+    )
+
+    override fun durationUs(durationUs: Long) = track.durationUs(durationUs)
+
+    override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int =
+        track.sampleData(input, length, allowEndOfInput, sampleDataPart)
+
+    override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) = track.sampleData(data, length, sampleDataPart)
+
+    override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) =
+        track.sampleMetadata(timeUs, flags, size, offset, cryptoData)
+}
+
 @OptIn(UnstableApi::class)
 internal class Media3Engine(
     context: Context,
     path: String,
     source: () -> Bytes,
+    disguise: Disguise?,
     startMs: Long,
     private val events: EngineEvents,
 ) : Engine {
@@ -142,7 +180,7 @@ internal class Media3Engine(
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
         val item = PlayerItem.fromUri(NasDataSource.uri(path))
-        player.setMediaSource(ProgressiveMediaSource.Factory(NasDataSource.Factory(source), extractors).createMediaSource(item), startMs)
+        player.setMediaSource(ProgressiveMediaSource.Factory(NasDataSource.Factory(source), if (disguise == null) extractors else extractors.behind(disguise)).createMediaSource(item), startMs)
         player.prepare()
     }
 
@@ -182,7 +220,7 @@ internal class Media3Engine(
 
 /**
  * The player of the box itself. Behind it is Amlogic's reader, which opens what Media3 does not: MPEG-1, WMV, FLV, old AVI
- * and MOV.
+ * and MOV. DVDs with AC-3 play with sound here; seen on the ZTE B866V2.
  */
 internal class BoxEngine(file: Bytes, private val startMs: Long, private val events: EngineEvents) : Engine {
     private val player = MediaPlayer()

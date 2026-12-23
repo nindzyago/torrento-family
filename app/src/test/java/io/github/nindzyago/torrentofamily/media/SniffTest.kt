@@ -17,11 +17,12 @@ class SniffTest {
 
     private fun chunk(name: String, body: ByteArray) = text(name) + le(body.size) + body + ByteArray(body.size and 1)
 
-    private fun avi(kind: String, codec: String, data: ByteArray = ByteArray(0)): ByteArray {
+    private fun avi(kind: String, codec: String, data: ByteArray = ByteArray(0), sound: Int = 0, sample: Int = 1): ByteArray {
         val strh = chunk("strh", text(kind) + text(codec) + ByteArray(48))
         val strf = chunk("strf", le(40) + le(640) + le(480) + bytes(1, 0, 24, 0) + text(codec) + ByteArray(20))
-        val sound = chunk("LIST", text("strl") + chunk("strh", text("auds") + ByteArray(52)) + chunk("strf", ByteArray(18)))
-        val hdrl = chunk("LIST", text("hdrl") + chunk("avih", ByteArray(56)) + sound + chunk("LIST", text("strl") + strh + strf))
+        val auds = chunk("strh", text("auds") + ByteArray(40) + le(sample) + ByteArray(8))
+        val voice = chunk("LIST", text("strl") + auds + chunk("strf", bytes(sound and 0xFF, sound shr 8) + ByteArray(16)))
+        val hdrl = chunk("LIST", text("hdrl") + chunk("avih", ByteArray(56)) + voice + chunk("LIST", text("strl") + strh + strf))
         val movi = chunk("LIST", text("movi") + data)
         return text("RIFF") + le(4 + hdrl.size + movi.size) + text("AVI ") + hdrl + movi
     }
@@ -82,7 +83,8 @@ class SniffTest {
         assertEquals("XVID", xvid.codec)
         assertEquals(640 to 480, xvid.width to xvid.height)
         assertFalse(xvid.needsBoxPlayer)
-        assertTrue(Sniff.head(avi("vids", "MJPG")).needsBoxPlayer)
+        assertFalse(Sniff.head(avi("vids", "MJPG")).needsBoxPlayer)
+        assertTrue("MP2 inside: Media3 would play it silently", Sniff.head(avi("vids", "XVID", sound = 0x50)).needsBoxPlayer)
         assertTrue(Sniff.head(avi("vids", "DIV3")).unsupported)
         assertTrue("a tape", Sniff.head(avi("vids", "dvsd")).unsupported)
         assertTrue("a tape with sound inside", Sniff.head(avi("iavs", "\u0000\u0000\u0000\u0000")).unsupported)
@@ -107,7 +109,41 @@ class SniffTest {
         assertEquals(180, Sniff.type(Memory(mp4("avc1", -1, 0, 0, -1))).rotation)
         assertEquals(270, Sniff.type(Memory(mp4("avc1", 0, -1, 1, 0))).rotation)
         assertTrue(Sniff.type(Memory(mp4("apcn", 1, 0, 0, 1))).unsupported)
-        assertTrue(Sniff.type(Memory(mp4("jpeg", 1, 0, 0, 1))).needsBoxPlayer)
+        assertTrue(Sniff.type(Memory(mp4("mjpa", 1, 0, 0, 1))).needsBoxPlayer)
+    }
+
+    private fun patched(file: ByteArray): ByteArray {
+        val patches = Sniff.type(Memory(file)).disguise!!.patches
+        // in small reads, so that the borders are tried too
+        val bytes = PatchedBytes(Memory(file, step = 7), patches)
+        return bytes.take(0, file.size)
+    }
+
+    @Test
+    fun `mu-law of an old camera is read as plain sound`() {
+        val file = avi("vids", "MJPG", sound = 7)
+        val type = Sniff.type(Memory(file))
+        assertEquals("audio/raw" to "audio/g711-mlaw", type.disguise!!.read to type.disguise!!.real)
+        assertArrayEquals(avi("vids", "MJPG", sound = 1), patched(file))
+        assertNull(Sniff.type(Memory(avi("vids", "MJPG", sound = 1))).disguise)
+        assertNull(Sniff.type(Memory(avi("vids", "XVID", sound = 0x55, sample = 0))).disguise)
+    }
+
+    @Test
+    fun `sound without the size of a sample gets one`() {
+        assertArrayEquals(avi("vids", "MJPG", sound = 1), patched(avi("vids", "MJPG", sound = 1, sample = 0)))
+        assertArrayEquals(avi("vids", "MJPG", sound = 1), patched(avi("vids", "MJPG", sound = 7, sample = 0)))
+    }
+
+    @Test
+    fun `Motion JPEG in a MOV is read as H263`() {
+        val file = mp4("jpeg", 1, 0, 0, 1)
+        val type = Sniff.type(Memory(file))
+        assertFalse(type.needsBoxPlayer)
+        assertEquals("video/3gpp" to "video/mjpeg", type.disguise!!.read to type.disguise!!.real)
+        assertArrayEquals(mp4("H263", 1, 0, 0, 1), patched(file))
+        assertEquals(3, Sniff.anyJpeg(bytes(0, 1, 2, 0xFF, 0xD8, 0xFF, 0xE0)))
+        assertEquals(-1, Sniff.anyJpeg(ByteArray(2)))
     }
 
     @Test
