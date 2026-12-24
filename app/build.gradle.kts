@@ -17,20 +17,30 @@ android {
         applicationId = "io.github.nindzyago.torrentofamily"
         minSdk = 28
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         // the core is built for these two only; the FFmpeg decoder would bring x86 along
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
 
-    // -PidSuffix=.try makes a build that is installed beside the usual one and does not touch its login
-    val suffix = providers.gradleProperty("idSuffix").orNull?.ifEmpty { null }
+    // The key of the releases is known to release.yml only, see there. Without it every build is a trial one: it has a suffix
+    // in its id, is installed beside the released app and does not touch its login.
+    val storePath = System.getenv("RELEASE_STORE_FILE")
+    signingConfigs {
+        if (storePath != null) create("release") {
+            storeFile = file(storePath)
+            storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+            keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+            keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+        }
+    }
+    val suffix = providers.gradleProperty("idSuffix").orNull?.ifEmpty { null } ?: ".debug"
     buildTypes {
         debug { applicationIdSuffix = suffix }
-        // for the box: a debug build runs several times slower. The same key, so that one goes over the other
+        // for the box: a debug build runs several times slower
         release {
-            applicationIdSuffix = suffix
-            signingConfig = signingConfigs.getByName("debug")
+            if (storePath == null) applicationIdSuffix = suffix
+            signingConfig = signingConfigs.getByName(if (storePath == null) "debug" else "release")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

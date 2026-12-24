@@ -1,0 +1,31 @@
+# Changelog
+
+**Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
+
+## 0.5.0
+
+- **Clean-up of a folder.** Give hearts to what should stay, press **Clean-up** and the rest is hidden.
+  Hidden files stay on the NAS and can be looked at, brought back, or deleted for good in a separate step with a
+  question. Two looks to choose from in Settings: the whole folder with marks, or two halves.
+- **Recent**: the folders looked at lately. A folder opens at the picture seen last.
+- **Favourites** say from which folder a picture is, and open that folder.
+- The room for small pictures can be chosen in Settings. Pictures on their way have a sign, and a bar at the bottom
+  says how many are still to come.
+- Releases are built by GitHub and can be installed from the Releases page.
+
+## 0.4.0
+
+- Pictures of videos come several times faster: the app reads one packed picture and unpacks it with the video chip.
+- A release build for the box.
+
+## 0.3.0
+
+- Photos and videos apart, in three ways to choose from.
+
+## 0.2.0
+
+- Folders as a catalogue and as films, hold OK for favourites, folders with a heart.
+
+## 0.1.0
+
+- First version.

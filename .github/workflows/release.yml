@@ -1,0 +1,90 @@
+# Publishes a release for every new versionName in app/build.gradle.kts: a push to main whose version has no
+# release yet builds it and creates the tag v<version>. Pushing such a tag by hand works too.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+# a tag push and a main push of the same version must not race: the second run finds the release and stops
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$tag" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME != versionName $version"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already released"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - if: steps.version.outputs.new == 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - name: Tools for Android (NDK, Rust targets)
+        if: steps.version.outputs.new == 'true'
+        run: |
+          rustup target add armv7-linux-androideabi aarch64-linux-android
+          [ -d "$ANDROID_HOME/ndk/$NDK_VERSION" ] ||
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+      - name: Rust core
+        if: steps.version.outputs.new == 'true'
+        run: rust/build-android.sh
+
+      - name: Restore the signing key
+        if: steps.version.outputs.new == 'true'
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build
+        if: steps.version.outputs.new == 'true'
+        env:
+          RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew --console=plain assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk torrento-family.apk
+          for abi in armeabi-v7a arm64-v8a; do
+            unzip -l torrento-family.apk "lib/$abi/libfamilycore.so" > /dev/null || { echo "::error::no core for $abi in the APK"; exit 1; }
+          done
+
+      # the file name stays the same in every release, so
+      # .../releases/latest/download/torrento-family.apk always points to the newest one
+      # on a main push this also creates the tag, on the commit that was built
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" torrento-family.apk --title "$TAG" --target "$GITHUB_SHA" --generate-notes
