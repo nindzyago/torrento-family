@@ -17,8 +17,11 @@ use crate::under::Under;
 use crate::dirfs::DirFs;
 use crate::fs::{File, Fs, FsError};
 use crate::keyframe;
+use crate::kinds;
 use crate::library::Library;
+use crate::names;
 use crate::preview;
+use crate::scan::Natural;
 use crate::smb::{ReadAhead, SmbConfig, SmbFs};
 
 // ---------------------------------------------------------------- handles
@@ -90,6 +93,9 @@ struct Config {
     user: String,
     #[serde(default)]
     password: String,
+    /// the name the server gives itself in the network: with it, another address does not make it another server
+    #[serde(default)]
+    server: String,
     #[serde(default)]
     dir: String,
     share: String,
@@ -120,7 +126,8 @@ fn open(config: &str) -> Result<Core, FsError> {
     // only the place, not the text: it holds the password
     let c: Config = serde_json::from_str(config)
         .map_err(|e| FsError::Bad(format!("config, line {} column {}", e.line(), e.column())))?;
-    let mut source = format!("{}\n{}\n{}\n{}\n{}\n{}", c.kind, c.host, c.port, c.user, c.dir, c.share);
+    let server = if c.server.is_empty() { format!("{}\n{}", c.host, c.port) } else { format!("{}\n", c.server) };
+    let mut source = format!("{}\n{server}\n{}\n{}\n{}", c.kind, c.user, c.dir, c.share);
     if !c.shown.is_empty() {
         source = format!("{source}\n{}", c.shown);
     }
@@ -331,6 +338,45 @@ pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_c
         let shares = find(&CORES, handle)?.fs.check()?;
         let json = serde_json::to_string(&shares).map_err(|e| FsError::Other(e.to_string()))?;
         Ok(env.new_string(json)?)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_folders<'l>(
+    env: EnvUnowned<'l>,
+    _: Class<'l>,
+    handle: jlong,
+    path: JString<'l>,
+) -> JString<'l> {
+    call(env, |env| {
+        let core = find(&CORES, handle)?;
+        let smb = core.smb.as_ref().ok_or(FsError::Bad("not a file server".into()))?;
+        let json = serde_json::to_string(&choices(&**smb, &text(env, &path)?)?).map_err(|e| FsError::Other(e.to_string()))?;
+        Ok(env.new_string(json)?)
+    })
+}
+
+/// The folders in a folder, or the shares, as `[name, how it is shown]`; without those nobody keeps pictures in.
+fn choices(fs: &dyn Fs, path: &str) -> Result<Vec<[String; 2]>, FsError> {
+    let mut names: Vec<String> = fs.list(path)?.into_iter().filter(|e| e.dir).map(|e| e.name).collect();
+    names.retain(|n| !n.ends_with('$') && !kinds::hidden_dir(n) && !kinds::is_library(n));
+    names.sort_by_cached_key(|n| Natural(kinds::key(n)));
+    Ok(names.into_iter().map(|n| { let shown = names::display(&n); [n, shown] }).collect())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_moved<'l>(
+    env: EnvUnowned<'l>,
+    _: Class<'l>,
+    handle: jlong,
+    host: JString<'l>,
+    port: jint,
+) {
+    call(env, |env| {
+        if let Some(smb) = &find(&CORES, handle)?.smb {
+            smb.moved(&text(env, &host)?, port as u16);
+        }
+        Ok(())
     })
 }
 
@@ -669,4 +715,22 @@ pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_c
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_to_choose_from() {
+        let base = std::env::temp_dir().join(format!("choices-{}", std::process::id()));
+        for dir in ["Media/IMG 10", "Media/IMG 2", "Media/.Trash", "Media/@eaDir", "Media/a.fcpbundle", "Media/Lake 23\u{f022}25"] {
+            std::fs::create_dir_all(base.join(dir)).unwrap();
+        }
+        std::fs::write(base.join("Media/a.jpg"), b"1").unwrap();
+        let found = choices(&DirFs::new(&base, "Media"), "/Media").unwrap();
+        let expected = [["IMG 2", "IMG 2"], ["IMG 10", "IMG 10"], ["Lake 23\u{f022}25", "Lake 23/25"]];
+        assert_eq!(found, expected.map(|p| p.map(String::from)));
+        let _ = std::fs::remove_dir_all(base);
+    }
 }

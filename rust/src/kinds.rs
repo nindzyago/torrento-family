@@ -101,6 +101,28 @@ pub fn is_bundle(name: &str) -> bool {
     has_ext(name, &["fcpbundle", "imovielibrary"])
 }
 
+/// The library of the Photos app of a Mac. Only the folder of its originals holds pictures as they were taken; the rest are
+/// copies and databases.
+pub fn is_photos_library(name: &str) -> bool {
+    has_ext(name, &["photoslibrary"])
+}
+
+/// What Mac shows as one file and the app as one album.
+pub fn is_library(name: &str) -> bool {
+    is_bundle(name) || is_photos_library(name)
+}
+
+/// Where a Photos library keeps the originals; `Masters` up to macOS 10.14.
+pub fn photos_originals(name: &str) -> bool {
+    ["originals", "masters"].iter().any(|n| name.eq_ignore_ascii_case(n))
+}
+
+/// The second and a half of video that an iPhone takes with a photo: Photos keeps it beside the photo, `<id>_3.mov`.
+pub fn is_live(name: &str) -> bool {
+    let stem = split_ext(name).0;
+    has_ext(name, &["mov"]) && stem.len() == 38 && stem.ends_with("_3") && stem.matches('-').count() == 4
+}
+
 /// The light copy a DJI camera records next to a video.
 pub fn is_proxy(name: &str) -> bool {
     !hidden(name) && has_ext(name, &["lrf"])
@@ -175,6 +197,8 @@ mod tests {
     #[test]
     fn hides_folders() {
         assert!(hidden_dir("@eaDir") && hidden_dir("#recycle") && hidden_dir("Song.band"));
+        assert!(is_library("Photos Library.photoslibrary") && !is_bundle("Photos Library.photoslibrary") && !hidden_dir("a.photoslibrary"));
+        assert!(is_live("1B2C3D4E-0000-4111-8222-ABCDEF012345_3.mov") && !is_live("1B2C3D4E-0000-4111-8222-ABCDEF012345.mov") && !is_live("IMG_3.mov"));
         assert!(!hidden_dir("Proxy Media") && generated_dir("Proxy Media") && generated_dir("__Temp"));
         assert!(hidden_dir("Final Cut Proxy Media") && !hidden_dir("Final Cut Original Media"));
         assert!(!generated_dir("Original Media"));

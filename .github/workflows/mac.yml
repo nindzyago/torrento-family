@@ -27,41 +27,40 @@ jobs:
             rust/target
           key: rust-tests-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-tests-${{ runner.os }}-
-      # what a person does in System Settings, Sharing: File Sharing on, one folder, one account ticked under "Windows
-      # File Sharing"; and a second account without that tick
+      # what a person does in System Settings, Sharing: File Sharing on, a folder in the list, one account ticked under
+      # "Windows File Sharing", and guests let in; and a second account without that tick
       - name: File sharing with a test folder
         run: |
           sw_vers
-          media=/Users/Shared/family; scratch=/Users/Shared/scratch
-          bash rust/tests/make_share.sh "$media"
-          mkdir -p "$scratch" && chmod 777 "$scratch"
+          media=/Users/Shared/family; open=/Users/Shared/open
+          bash rust/tests/make_share.sh "$media" mac
+          mkdir -p "$open/Pictures/Photos Library.photoslibrary/originals/A"
+          printf 'photo' > "$open/Pictures/Photos Library.photoslibrary/originals/A/1B2C3D4E-0000-4111-8222-ABCDEF012345.jpeg"
+          chmod -R a+rX "$open"
           password=$(openssl rand -hex 8); echo "::add-mask::$password"
-          sudo sysadminctl -addUser family -password "$password"
+          sudo sysadminctl -addUser family -fullName "Family Person" -password "$password"
           sudo sysadminctl -addUser plain -password "$password"
           sudo pwpolicy -u family -sethashtypes SMB-NT on
           sudo dscl . -passwd /Users/family "$password"
-          sudo sharing -a "$media" -S Media -s 001 -g 000 -R 1 || sudo sharing -a "$media" -S Media -s 001 -g 000
-          sudo sharing -a "$scratch" -S "Папка «Общие» (Ёлка)" -s 001 -g 000
+          sudo sharing -a "$media" -S Media -s 001 -g 000 -R 1
+          sudo sharing -a "$open" -S "Папка «Общие» (Ёлка)" -s 001 -g 001
+          sudo sysadminctl -smbGuestAccess on
           sudo launchctl enable system/com.apple.smbd
           sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.smbd.plist || true
           for i in $(seq 20); do nc -z 127.0.0.1 445 && break; sleep 1; done
-          sharing -l
-          echo "MAC_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "FAMILY_NAS_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "SMB_TEST=127.0.0.1:445:family:$password:Media" >> "$GITHUB_ENV"
-      - name: Look at it by hand
+      - name: Rust tests
+        run: cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml --test smb
+      # what the help in the app says about a Mac
+      - name: Accounts and guests
+        if: ${{ !cancelled() }}
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml --bin famcli
-          f=rust/target/debug/famcli; export FAMILY_NAS_PASSWORD="$MAC_PASSWORD"
-          for user in family plain; do
-            echo "== $user"; FAMILY_NAS="smb://$user@127.0.0.1/Media" $f shares || true
-          done
-          export FAMILY_NAS="smb://family@127.0.0.1/Media"
-          $f ls /Media || true
-          $f ls "/Media/Trips" || true
-          $f ls "/Папка «Общие» (Ёлка)" || true
-          mkdir -p "/Users/Shared/scratch/Lake 23:25 " "/Users/Shared/scratch/Ёжик"
-          $f ls "/Папка «Общие» (Ёлка)" | cat -v || true
-          echo "== guest"; FAMILY_NAS_PASSWORD= FAMILY_NAS="smb://127.0.0.1/Media" $f shares || true
-      - name: Rust tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml --test smb
+          f=rust/target/debug/famcli; folder="Папка «Общие» (Ёлка)"
+          as() { local user=$1; shift; FAMILY_NAS="smb://$user@127.0.0.1/Media" $f "$@"; }
+          as family shares | tee shares.txt; grep -qx "$folder" shares.txt
+          as family album "/$folder" | tee album.txt; grep -q 1B2C3D4E album.txt
+          echo "== the full name"; as "Family Person" shares || echo "::notice::the full name of an account does not work"
+          echo "== guest"; FAMILY_NAS_PASSWORD= as guest ls "/$folder"
+          echo "== no tick"; ! as plain shares

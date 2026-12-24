@@ -68,6 +68,7 @@ impl SmbFs {
         Ok(SmbFs {
             link: Arc::new(Link {
                 runtime: Some(runtime),
+                address: Mutex::new((config.host.trim().to_string(), config.port)),
                 config,
                 slots: Default::default(),
                 gate: Default::default(),
@@ -79,6 +80,14 @@ impl SmbFs {
                 closed: watch::channel(false).0,
             }),
         })
+    }
+
+    /// The server has another address now: a computer gets a new one from the router now and then. Connections that work
+    /// stay, new ones go there.
+    pub fn moved(&self, host: &str, port: u16) {
+        *lock(&self.link.address) = (host.to_string(), port);
+        // that was the answer of somebody else
+        self.link.refused.store(false, SeqCst);
     }
 
     /// Ends every call in progress with `Cancelled` and refuses new ones.
@@ -286,6 +295,8 @@ impl Drop for Busy<'_> {
 struct Link {
     runtime: Option<Runtime>,
     config: SmbConfig,
+    /// where it is now, see [SmbFs::moved]
+    address: Mutex<(String, u16)>,
     /// List, Head, Head, Play
     slots: [Slot; 4],
     /// Until a password has worked once, only one connection tries it: DSM blocks an address after a few refusals.
@@ -446,12 +457,12 @@ impl Link {
             return Err(e.clone());
         }
         let (domain, user) = self.config.user.split_once('\\').unwrap_or(("", &self.config.user));
-        let host = self.config.host.trim();
+        let (host, port) = lock(&self.address).clone();
         let config = ClientConfig {
             addr: if host.contains(':') && !host.starts_with('[') {
-                format!("[{host}]:{}", self.config.port)
+                format!("[{host}]:{port}")
             } else {
-                format!("{host}:{}", self.config.port)
+                format!("{host}:{port}")
             },
             timeout: CONNECT,
             username: user.to_string(),

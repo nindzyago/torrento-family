@@ -313,6 +313,18 @@ fn a_refused_password_is_tried_once() {
 }
 
 #[test]
+fn follows_a_server_to_another_address() {
+    let (stranger, computer) = (Server::start(), Server::start());
+    stranger.s.refuse.store(true, SeqCst);
+    let fs = stranger.fs();
+    assert_eq!(fs.check().unwrap_err(), FsError::Auth);
+    fs.moved("127.0.0.1", computer.port);
+    assert_eq!(fs.list("/Media").unwrap().len(), 2);
+    assert_eq!(fs.read(Lane::Head, "/Media/Trips/2024 Island/IMG_1.jpg", 0, 7).unwrap(), b"picture");
+    assert_eq!(stranger.s.logins.load(SeqCst), 1);
+}
+
+#[test]
 fn shutdown_ends_a_call_that_waits() {
     let server = Server::start();
     let fs = server.fs();

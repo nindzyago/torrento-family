@@ -155,7 +155,7 @@ pub fn words(s: &str) -> Vec<String> {
 
 fn stem(name: &str) -> String {
     let s = display(name);
-    if kinds::is_bundle(&s) { kinds::split_ext(&s).0.trim().to_string() } else { s }
+    if kinds::is_library(&s) { kinds::split_ext(&s).0.trim().to_string() } else { s }
 }
 
 /// The name for the screen: no `.fcpbundle`, no date in front when words follow it.
@@ -317,6 +317,7 @@ mod tests {
     #[test]
     fn titles() {
         assert_eq!(title("Озеро 2024.fcpbundle"), "Озеро 2024");
+        assert_eq!(title("Photos Library.photoslibrary"), "Photos Library");
         assert_eq!(title("Озеро (весь) .fcpbundle"), "Озеро (весь)");
         assert_eq!(title("2024-03-15 Озеро"), "Озеро");
         assert_eq!(title("07-08-12 - праздник"), "праздник");

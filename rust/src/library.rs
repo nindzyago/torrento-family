@@ -946,7 +946,7 @@ impl Library {
             let path = fs::join(&dir.path, &child.name);
             let inside = st.tree.dirs.get(&kinds::key(&path));
             if !is_cinema {
-                if inside.is_none() && !kinds::is_bundle(&child.name) {
+                if inside.is_none() && !kinds::is_library(&child.name) {
                     films.extend(old(&path));
                 } else {
                     dated(&st.tree, &path, 1, &mut films);
@@ -955,7 +955,7 @@ impl Library {
             }
             // "Egypt/Egypt 2023, Egypt 2025" and "2024/2024-03 Egypt" are shelves, not trips
             let shelf = names::year(&child.name).is_none() || !names::year_and_words(&child.name);
-            if shelf && !kinds::is_bundle(&child.name) {
+            if shelf && !kinds::is_library(&child.name) {
                 let Some(inside) = inside else {
                     let known = old(&path);
                     films.extend(if known.is_empty() { vec![Ok(path)] } else { known });
@@ -987,12 +987,14 @@ impl Library {
             let parents: Vec<String> = parents.iter().filter(|p| !technical(p)).map(|p| names::title(p)).collect();
             if film.is_some() || !technical(name) {
                 // the whole name: the date in front of it is said too
-                let name = if kinds::is_bundle(name) { names::title(name) } else { names::display(name) };
+                let name = if kinds::is_library(name) { names::title(name) } else { names::display(name) };
                 let extra = film.map(|f| format!("{} {}", f.n, f.d.as_deref().unwrap_or(""))).unwrap_or_default();
                 docs.push(Doc::new(key.to_string(), &name, &extra, film.and_then(|f| f.y), &parents, film.is_some()));
             }
         };
-        for (k, d) in st.tree.dirs.iter().filter(|(k, _)| **k != root) {
+        // the folders in a Photos library are called 0, 1, 2 and so on
+        let of_photos = |k: &str| k.contains(".photoslibrary/");
+        for (k, d) in st.tree.dirs.iter().filter(|(k, _)| **k != root && !of_photos(k)) {
             add(k, &d.path);
         }
         for n in st.shown.films.iter().chain(&st.shown.sections) {

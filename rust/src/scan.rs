@@ -116,12 +116,14 @@ pub struct Album {
     pub complete: bool,
 }
 
-/// Where a path is relative to a Final Cut library.
+/// Where a path is relative to a Final Cut library, or to one of the Photos app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Folder,
     /// the library itself or an event in it
     Library,
+    /// a library of the Photos app itself
+    Photos,
     Originals,
 }
 
@@ -132,6 +134,10 @@ pub fn place(path: &str) -> Place {
             place = Place::Library;
         } else if place == Place::Library && kinds::key(name) == kinds::ORIGINALS {
             place = Place::Originals;
+        } else if place == Place::Photos {
+            place = Place::Originals;
+        } else if place == Place::Folder && kinds::is_photos_library(name) {
+            place = Place::Photos;
         }
     }
     place
@@ -160,8 +166,10 @@ pub fn sift(path: &str, entries: Vec<Entry>, old: Option<&Dir>) -> Vec<Rec> {
         .filter(|e| match (e.dir, place) {
             (true, Place::Library) if event => kinds::key(&e.name) == kinds::ORIGINALS,
             (true, Place::Library) => !kinds::generated_dir(&e.name),
+            (true, Place::Photos) => kinds::photos_originals(&e.name),
             (true, _) => !kinds::hidden_dir(&e.name),
-            (false, Place::Library) => false,
+            (false, Place::Library | Place::Photos) => false,
+            (false, Place::Originals) if kinds::is_live(&e.name) => false,
             // nothing can be shown of an empty file
             (false, _) => e.size > 0 && (kinds::kind(&e.name).is_some() || kinds::is_proxy(&e.name) || kinds::is_poster(&e.name)),
         })
@@ -548,6 +556,8 @@ mod tests {
         assert_eq!(place("/m/a.fcpbundle"), Place::Library);
         assert_eq!(place("/m/a.fcpbundle/ev/Original Media"), Place::Originals);
         assert_eq!(place("/m/Original Media/x"), Place::Folder);
+        assert_eq!(place("/m/Photos Library.photoslibrary"), Place::Photos);
+        assert_eq!(place("/m/Photos Library.photoslibrary/originals/A"), Place::Originals);
     }
 
     #[test]
@@ -565,6 +575,12 @@ mod tests {
     #[test]
     fn library_shows_originals_only() {
         let mut t = Tree::default();
+        t.put("/m/p/P.photoslibrary", vec![d("originals"), d("resources"), d("database"), f("a.jpg", 5)], 0, 0);
+        t.put("/m/p/P.photoslibrary/originals", vec![d("A")], 0, 0);
+        let live = "1B2C3D4E-0000-4111-8222-ABCDEF012345";
+        t.put("/m/p/P.photoslibrary/originals/A", vec![f(&format!("{live}.heic"), 7), f(&format!("{live}_3.mov"), 9)], 0, 0);
+        assert!(t.complete("/m/p/p.photoslibrary"));
+        assert_eq!(t.album("/m/p/p.photoslibrary").items.iter().map(|i| i.s).collect::<Vec<_>>(), [7]);
         t.put("/m/s/L.fcpbundle", vec![d("ev"), d("__Temp"), d("Motion Templates.localized"), d(".lock"), f("a.jpg", 5)], 0, 0);
         assert_eq!(t.dirs["/m/s/l.fcpbundle"].recs.len(), 1);
         t.put("/m/s/L.fcpbundle/ev", vec![d("Original Media"), d("Transcoded Media"), d("Project 1")], 0, 0);
