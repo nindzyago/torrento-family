@@ -209,7 +209,7 @@ internal class GridState(show: Show = Show.All, start: MediaItem? = null) : Retu
             index = pictures.orEmpty().whereIs(clip, index) { it.path }.coerceAtLeast(0)
             above = GridPlace()
         }
-        if (back != null) returned(back)
+        if (back != null && wanted == null) returned(back)
     }
 
     /** The user moves the highlight now. */
