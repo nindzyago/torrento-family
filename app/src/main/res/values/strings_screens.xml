@@ -255,6 +255,6 @@
         <item>Choose yourself and press Share.</item>
         <item>Here enter your Windows name and password. With a Microsoft account these are its email and password. A PIN does not work.</item>
     </string-array>
-    <string name="help_both">The computer has to be on, awake and in the same network as the TV. If the folder is open to guests, enter the name guest and any password.</string>
+    <string name="help_both">The computer has to be on, awake and in the same network as the TV. If the folder is open to guests, enter the name guest and leave the password empty.</string>
     <string name="help_done">Got it</string>
 </resources>

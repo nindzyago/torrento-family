@@ -82,7 +82,7 @@ On a Synology: **Control Panel → User & Group → Create**, then choose the sh
 2. On the TV enter your Windows name and password. With a Microsoft account these are its email and password. A PIN does
    not work.
 
-The computer has to be on and awake. If the folder is open to guests, enter the name `guest` and any password.
+The computer has to be on and awake. If the folder is open to guests, enter the name `guest` and leave the password empty.
 
 ## Cleaning up a folder
 
