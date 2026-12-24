@@ -410,7 +410,7 @@ private fun Pictures(
             onAnswer(window.press(key, repeat, answer))
             return true
         }
-        if (pictures != null) state.touched()
+        if (state.pictures != null) state.touched()
         if (key == RemoteKey.Back) {
             nav.back()
             return true
