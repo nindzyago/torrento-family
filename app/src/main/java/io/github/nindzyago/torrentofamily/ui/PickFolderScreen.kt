@@ -2,11 +2,14 @@ package io.github.nindzyago.torrentofamily.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -58,6 +61,32 @@ internal val MEDIA_PERMISSIONS: Array<String> =
     if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
     else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
+/** [ask] shows the question of the system, or its settings when it does not ask any more. */
+internal class MediaAccess(val allowed: Boolean, val ask: () -> Unit)
+
+@Composable
+internal fun mediaAccess(): MediaAccess {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    var allowed by remember { mutableStateOf(context.maySeeMedia()) }
+    val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        allowed = context.maySeeMedia()
+        // refused for good, maybe long ago: Android has answered by itself
+        if (!allowed && activity != null && MEDIA_PERMISSIONS.none(activity::shouldShowRequestPermissionRationale)) {
+            val settings = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            runCatching { activity.startActivity(settings) }
+        }
+    }
+    // it may be given there, or taken away
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            allowed = context.maySeeMedia()
+        }
+    }
+    return MediaAccess(allowed) { question.launch(MEDIA_PERMISSIONS) }
+}
+
 private fun Context.maySeeMedia() = MEDIA_PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 /** The memory of the box and the sticks and disks plugged into it. Boxes have no file chooser of their own. */
@@ -75,7 +104,7 @@ private fun folderOf(volume: StorageVolume): File? = when {
 
 /** What belongs to other apps cannot be read anyway. */
 private fun inside(place: Place): List<Place> =
-    place.file.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }
+    place.file.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" && !Nas.isLibrary(it.name) }
         .sortedBy { it.name.lowercase() }.map { Place(it, it.name) }
 
 /** Chooses a folder of the box, or of a stick in it, as one more source. OK goes into a folder, the button on top takes it. */
@@ -84,13 +113,11 @@ internal fun PickFolderScreen(onDone: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     val library = LocalServices.current.library
     val scope = rememberCoroutineScope()
-    var allowed by remember { mutableStateOf(context.maySeeMedia()) }
+    val access = mediaAccess()
     var trail by remember { mutableStateOf(emptyList<Place>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val here = trail.lastOrNull()
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = context.maySeeMedia() }
-    LaunchedEffect(Unit) { if (!allowed) ask.launch(MEDIA_PERMISSIONS) }
 
     fun take(place: Place) {
         if (busy) return
@@ -122,12 +149,12 @@ internal fun PickFolderScreen(onDone: () -> Unit, onCancel: () -> Unit) {
             maxLines = 1, overflow = TextOverflow.StartEllipsis,
         )
         Spacer(Modifier.height(18.dp))
-        if (!allowed) {
+        if (!access.allowed) {
             val start = remember { FocusRequester() }
             FocusAtStart(start)
             Text(stringResource(R.string.pick_permission), Modifier.width(600.dp), fontSize = Type.Body, color = Palette.Text, lineHeight = 24.sp)
             Spacer(Modifier.height(18.dp))
-            TvButton(stringResource(R.string.pick_allow), { ask.launch(MEDIA_PERMISSIONS) }, Modifier.focusRequester(start), primary = true, large = true)
+            TvButton(stringResource(R.string.pick_allow), access.ask, Modifier.focusRequester(start), primary = true, large = true)
             return@Column
         }
         // a stick may be plugged in while this list is open

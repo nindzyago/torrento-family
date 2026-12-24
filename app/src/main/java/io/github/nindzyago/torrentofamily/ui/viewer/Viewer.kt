@@ -20,6 +20,7 @@ import io.github.nindzyago.torrentofamily.media.FamilyPlayer
 import io.github.nindzyago.torrentofamily.media.VideoError
 import io.github.nindzyago.torrentofamily.media.VideoPhase
 import io.github.nindzyago.torrentofamily.media.VideoState
+import io.github.nindzyago.torrentofamily.ui.LOOSE
 import io.github.nindzyago.torrentofamily.ui.Screen
 import io.github.nindzyago.torrentofamily.ui.Services
 import io.github.nindzyago.torrentofamily.ui.ViewSource

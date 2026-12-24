@@ -91,8 +91,8 @@ internal class FrameShow(context: Context, private val services: Services, priva
         val place = memory.read() ?: Place(Random.nextLong())
         val deck = Deck(place) { Random.nextLong() }
         val reel = Reel<Still>(deck, place.waiting, { it.isPortrait }) { pick ->
-            // asleep or gone: this photo will be asked for again, not lost
-            picture(pick) ?: if (services.library.isOnline(pick.item.path)) null else throw NotNow()
+            // everything asleep or gone: this photo will be asked for again, not lost. One source of several: the others go on
+            picture(pick) ?: if (services.library.state.value.connection == Connection.Online) null else throw NotNow()
         }
         var filled: List<Pick>? = null
         while (true) {

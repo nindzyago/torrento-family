@@ -49,7 +49,6 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
-import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.media.Loading
 import io.github.nindzyago.torrentofamily.media.NasTile
@@ -255,8 +254,7 @@ internal fun PictureSign(video: Boolean, missing: Boolean, modifier: Modifier = 
 internal fun BoxScope.LoadingBar() {
     val services = LocalServices.current
     val loading by services.images.loading.collectAsState()
-    val online = services.library.state.collectAsState().value.connection == Connection.Online
-    val busy = loading != null && online
+    val busy = loading != null
     var seen by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf(Loading(0, 1)) }
     loading?.let { last = it }

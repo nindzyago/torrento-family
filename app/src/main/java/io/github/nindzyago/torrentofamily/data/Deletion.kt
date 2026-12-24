@@ -19,9 +19,6 @@ data class Deletion(
         return copy(deleted = deleted + answers.count { it == OK }, left = counts)
     }
 
-    /** The NAS is gone: the rest was not even asked about. */
-    fun broken(code: String): Deletion = plus(List(total - done) { code })
-
     internal companion object {
         const val OK = "ok"
         /** After these there is no use in asking about the next file. */

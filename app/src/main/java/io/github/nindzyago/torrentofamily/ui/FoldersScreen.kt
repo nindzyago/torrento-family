@@ -95,7 +95,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     fun openRow(r: FolderRow, deeper: Boolean) = nav.open(
         when (r.kind) {
             FolderRow.Kind.All -> Screen.Grid(path, r.node.title)
-            FolderRow.Kind.Loose -> Screen.Grid(LOOSE + path, r.node.title)
+            FolderRow.Kind.Loose -> Screen.Grid(LOOSE + r.node.path, r.node.title)
             FolderRow.Kind.Folder -> if (deeper && r.node.opensFolders) Screen.Folders(r.node.path) else screenOf(r.node)
         },
     )
@@ -127,7 +127,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
             RemoteKey.Right -> if (repeat == 0 && !failed && row != null) openRow(row, deeper = true)
             RemoteKey.Left -> if (repeat == 0) nav.back()
             RemoteKey.Back -> nav.back()
-            RemoteKey.Play, RemoteKey.PlayPause -> if (repeat == 0 && !failed && row != null && row.kind != FolderRow.Kind.Loose) {
+            RemoteKey.Play, RemoteKey.PlayPause -> if (repeat == 0 && !failed && row != null && row.kind != FolderRow.Kind.Loose && !row.wholeSource) {
                 nav.open(Screen.Viewer(ViewSource.Album(row.node.path), row.node.title, null, play = true, show = show))
             }
             else -> return false
@@ -202,11 +202,14 @@ private fun KeyHint(key: String, text: String) {
     }
 }
 
+/** Everything of a source is not an album: nobody looks through it, and the NAS would be read for minutes. */
+private val FolderRow.wholeSource get() = node.path.lastIndexOf('/') <= 0 && node.opensFolders
+
 /** "All folders / Trips / Kenya"; with several sources the name of this one comes before the trips. */
 @Composable
 internal fun trail(path: String): String {
-    val several = LocalServices.current.library.state.collectAsState().value.sources.size > 1
-    val source = if (several && path != ARCHIVE) listOf(path.removePrefix("/").substringBefore('/')) else emptyList()
+    val library = LocalServices.current.library.state.collectAsState().value
+    val source = if (library.sources.size > 1 && path != ARCHIVE) listOfNotNull(library.source(path)?.name) else emptyList()
     return (listOf(stringResource(R.string.all_folders)) + source + crumbs(path)).joinToString(" / ")
 }
 

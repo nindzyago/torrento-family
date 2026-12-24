@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -52,13 +53,14 @@ internal class Archive(
 
     /** After a cold start a screen is there a moment before the core. */
     suspend fun opened() {
-        if (core == null) withTimeoutOrNull(OPEN_MS) { current.first { it != null } }
+        if (core == null) withTimeoutOrNull(OPEN_MS) { combine(current, state) { c, s -> c != null || s.connection is Connection.Offline }.first { it } }
     }
 
     /** Guards [core] and [session]; never held during a request to the NAS. */
     private val lock = Mutex()
     private var session: Job? = null
-    private var closed = false
+    private val ended = MutableStateFlow(false)
+    private val closed get() = ended.value
     /** Only one walk at a time: the core lets a second one return at once, and its work would be lost. */
     private val walking = Mutex()
     /** The connection broke while somebody was using it. */
@@ -113,11 +115,15 @@ internal class Archive(
 
     /** Ends everything; returns the core, which is still open, for the caller to close. */
     suspend fun close(): Core? = lock.withLock {
-        closed = true
+        ended.value = true
         session?.cancel()
         session = null
         lastAlbum = null
-        core.also { core = null }
+        val last = core
+        core = null
+        // whoever waits for it must not wait for ever
+        _state.update { it.copy(connection = Connection.Offline("offline"), scan = null) }
+        last
     }
 
     /** Other sections became films: counts them now, not in half an hour. */
@@ -163,14 +169,13 @@ internal class Archive(
     suspend fun online(): Boolean =
         state.first { it.connection == Connection.Online || it.connection is Connection.Offline }.connection == Connection.Online
 
-    /** Waits until the NAS is there, however long it takes. */
-    suspend fun awaitOnline() {
-        state.first { it.connection == Connection.Online }
-    }
+    /** Waits until the NAS is there, however long it takes; false when this source was disconnected. */
+    suspend fun awaitOnline(): Boolean =
+        combine(state, ended) { s, over -> if (over) false else if (s.connection == Connection.Online) true else null }.first { it != null } == true
 
     /** A call that stays on the box. Blocks. */
     fun <T> local(block: (Long) -> T): T =
-        (core ?: throw NasException("offline", "not signed in")).call(block)
+        (core ?: throw NasException((state.value.connection as? Connection.Offline)?.code ?: "offline", "not signed in")).call(block)
 
     /** A call that may go to the NAS. Blocks; fails at once while there is no connection. */
     fun <T> net(block: (Long) -> T): T {

@@ -75,4 +75,22 @@ class AccountTest {
         assertEquals(all, Accounts.decode(Accounts.encode(all)))
         assertEquals(emptyList<Accounts.Saved>(), Accounts.decode("{"))
     }
+
+    @Test
+    fun `a part of a Final Cut library is not a source`() {
+        assertTrue(nas.copy(share = "Media/Trip.fcpbundle/2024-03-15").insideLibrary)
+        assertTrue(Nas("folder", "/storage/1234/Trip.FCPBUNDLE", "Trip", "", "").insideLibrary)
+        assertFalse(nas.insideLibrary)
+    }
+
+    @Test
+    fun `a folder of a share from the first versions keeps its paths`() {
+        val old = nas.copy(share = "Media/Trips")
+        assertEquals("Media/Trips", old.name)
+        val new = nas.copy(host = "other").named(listOf(old))
+        assertEquals("Media 2", new.name)
+        val state = LibraryState(sources = listOf(old, new).map { Source(it.name, it.kind, it.host, it.user, Connection.Online, null) })
+        assertEquals("Media/Trips", state.source("/Media/Trips/Lake/a.jpg")?.name)
+        assertEquals("Media 2", state.source("/Media 2/a.jpg")?.name)
+    }
 }

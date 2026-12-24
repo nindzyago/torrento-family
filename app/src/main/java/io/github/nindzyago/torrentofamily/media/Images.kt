@@ -129,7 +129,17 @@ class Images(context: Context, private val library: Library, private val scope: 
         }
         repeat(ATTEMPTS) {
             // not in the queue: a source that is away would hold up the others there
-            if (ahead && !library.isOnline(item.path) || !library.awaitOnline(item.path)) return null
+            if (!library.isOnline(item.path)) {
+                if (ahead) return null
+                // nothing is on its way now: the bar on the screen must not wait too
+                waiting(-1, 0)
+                val there = try {
+                    library.awaitOnline(item.path)
+                } finally {
+                    waiting(1, 0)
+                }
+                if (!there) return null
+            }
             try {
                 if (item.isVideo) {
                     if (item.poster != null) photos.get(item, ahead)?.let { return it }
@@ -170,8 +180,12 @@ class Images(context: Context, private val library: Library, private val scope: 
         val key = screenKey(item)
         screens.get(key)?.let { return it }
         return try {
+            val there = library.isOnline(item.path)
             large.get(Shot(item, large = true, keep = keep))?.let { return it }
-            if (!item.isVideo || !keep) return null
+            if (item.isVideo && !keep) return null
+            // not in the queue: a source that wakes up would hold up the others there
+            if (!there && !library.online(item.path)) return null
+            if (!item.isVideo) return if (there) null else large.get(Shot(item, large = true, keep = keep))
             Decoder.free()
             (videos.get(Shot(item, large = true, keep = true)) as? Frame.Found)?.bitmap
         } catch (e: NasException) {
@@ -273,7 +287,7 @@ class Images(context: Context, private val library: Library, private val scope: 
                 return it
             }
         }
-        if (item.isVideo || !library.online(item.path)) return null
+        if (item.isVideo || !library.isOnline(item.path)) return null
         val bitmap = file(item) { bytes, orientation ->
             // the pixels of a hardware picture cannot be packed into a JPEG: that one is made at the end
             Pictures.decode(bytes, 1, orientation, hardware = !shot.keep) { w, h -> Fit.inside(w, h, SCREEN_W, SCREEN_H) }

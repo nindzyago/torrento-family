@@ -251,6 +251,7 @@ private fun Context.setupError(code: String, address: String, share: String): St
     "timeout" -> getString(R.string.setup_error_timeout)
     "cancelled" -> getString(R.string.setup_error_again)
     "twice" -> getString(R.string.setup_error_twice)
+    "library" -> getString(R.string.setup_error_library)
     else -> getString(R.string.setup_error_other, code)
 }
 

@@ -2,9 +2,12 @@ package io.github.nindzyago.torrentofamily.data
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -38,9 +41,9 @@ data class Nas(
     /** The configuration of FamilyCore.open. */
     internal fun config(cacheDir: String): String {
         val json = JSONObject().put("kind", kind).put("share", share.trim('/')).put("cache", cacheDir).put("pictures", false)
-        if (kind == "dir" || kind == "folder") return json.put("dir", host).toString()
-        val (name, port) = splitHost(host)
         if (shown != null) json.put("as", shown)
+        if (kind != "smb") return json.put("dir", host).toString()
+        val (name, port) = splitHost(host)
         return json.put("host", name).put("port", port).put("user", user).put("password", password).toString()
     }
 
@@ -54,19 +57,24 @@ data class Nas(
         return a.startsWith(b) || b.startsWith(a)
     }
 
+    /** A part of a Final Cut library: under a name of its own nobody would see that its files must not be deleted. */
+    internal val insideLibrary get() = (if (kind == "smb") share else host).split('/', '\\').any(::isLibrary)
+
     /** With a name that none of [others] has. The same share instead of [old] keeps its name, and with it hearts and history. */
     internal fun named(others: List<Nas>, old: Nas? = null): Nas {
         if (old != null && old.kind == kind && old.share == share) return copy(shown = old.shown)
         val plain = share.trim('/')
         if (others.isEmpty() && '/' !in plain) return copy(share = plain, shown = null)
         val base = plain.substringAfterLast('/')
-        val taken = others.mapTo(HashSet()) { it.name.lowercase() }
+        val taken = others.flatMapTo(HashSet()) { listOf(it.name.lowercase(), it.name.substringBefore('/').lowercase()) }
         val free = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { it.lowercase() !in taken }
         return if (kind == "folder") copy(share = free, shown = null) else copy(share = plain, shown = free)
     }
 
     companion object {
         const val SMB_PORT = 445
+
+        internal fun isLibrary(folder: String) = folder.endsWith(".fcpbundle", ignoreCase = true) || folder.endsWith(".imovielibrary", ignoreCase = true)
 
         /** "nas.local:4450" -> name and port; also takes what people copy: "smb://nas.local/Media". */
         internal fun splitHost(host: String): Pair<String, Int> {
@@ -97,6 +105,7 @@ class Accounts(context: Context) {
     @Synchronized
     fun load(name: String): Nas? {
         val found = saved().firstOrNull { it.nas.name == name } ?: return null
+        if (found.nas.kind != "smb") return found.nas
         return runCatching { found.nas.copy(password = decrypt(found.secret)) }.getOrNull()
     }
 
@@ -105,9 +114,10 @@ class Accounts(context: Context) {
     fun save(nas: Nas, instead: String?) {
         val old = saved()
         val others = old.filter { it.nas.name != instead }
-        val secret = runCatching { encrypt(nas.password) }.recoverCatching {
+        // without a password there is nothing to keep secret, and no need to touch the key of the others
+        val secret = if (nas.kind != "smb") "" else runCatching { encrypt(nas.password) }.recoverCatching {
             // a key that got damaged does not heal: make a new one, unless other passwords still need it
-            if (others.any { it.nas.kind == "smb" && runCatching { decrypt(it.secret) }.isSuccess }) throw it
+            if (others.any { o -> o.nas.kind == "smb" && runCatching { decrypt(o.secret) }.exceptionOrNull().let { e -> e == null || !damaged(e) } }) throw it
             keys().deleteEntry(ALIAS)
             encrypt(nas.password)
         }.getOrNull()
@@ -133,6 +143,9 @@ class Accounts(context: Context) {
         prefs.edit().clear().apply { if (all.isNotEmpty()) putString(SOURCES, encode(all)) }.commit()
         if (all.isEmpty()) runCatching { keys().deleteEntry(ALIAS) }
     }
+
+    /** For good, and not only at this moment. */
+    private fun damaged(e: Throwable) = e is AEADBadTagException || e is KeyPermanentlyInvalidatedException || e is UnrecoverableKeyException
 
     private fun keys(): KeyStore = KeyStore.getInstance(STORE).apply { load(null) }
 

@@ -62,7 +62,7 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
                 }
                 else -> visits[at].let { v ->
                     state.key = v.path
-                    nav.open(Screen.Grid(v.path, v.title, start = v.last?.takeIf { it.path !in hidden }))
+                    nav.open(Screen.Grid(v.place, v.title, start = v.last?.takeIf { it.path !in hidden }))
                 }
             }
             RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down, RemoteKey.Next, RemoteKey.Previous -> when {
@@ -124,6 +124,9 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
         LoadingBar()
     }
 }
+
+/** Up to 0.5 what lay outside of all folders was kept without its share, which says nothing when there are several sources. */
+private val Visit.place get() = if (path == LOOSE) LOOSE + (last ?: cover)?.path.orEmpty().substringBeforeLast('/', "") else path
 
 /** "yesterday, 120 photos and 3 videos" */
 @Composable

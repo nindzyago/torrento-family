@@ -29,7 +29,7 @@ class ListsTest {
         val start = Deletion(10)
         val some = start.plus(listOf("ok", "ok", "denied", "kept"))
         assertEquals(listOf(2, 4), listOf(some.deleted, some.done))
-        val end = some.plus(listOf("ok", "offline")).broken("offline")
+        val end = some.plus(listOf("ok", "offline")).let { d -> d.plus(List(d.total - d.done) { "offline" }) }
         assertEquals(mapOf("denied" to 1, "kept" to 1, "offline" to 5), end.left)
         assertEquals(10, end.done)
     }

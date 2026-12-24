@@ -236,4 +236,5 @@
     <string name="note_unplugged">The folder or the stick is not there</string>
     <string name="note_permission">No access to the photos on the box</string>
     <string name="error_unplugged_hint">Plug the stick in again. The pictures come back by themselves.</string>
+    <string name="setup_error_library">This is a part of a Final Cut library. Choose the folder the library is in.</string>
 </resources>

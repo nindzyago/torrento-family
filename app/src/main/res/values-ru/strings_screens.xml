@@ -242,4 +242,5 @@
     <string name="note_unplugged">Папки или флешки нет на месте</string>
     <string name="note_permission">Нет доступа к фото на приставке</string>
     <string name="error_unplugged_hint">Вставь флешку обратно. Картинки вернутся сами.</string>
+    <string name="setup_error_library">Это часть библиотеки Final Cut. Выбери папку, в которой лежит сама библиотека.</string>
 </resources>

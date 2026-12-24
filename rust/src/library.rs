@@ -884,28 +884,34 @@ impl Library {
         let root = kinds::key(&self.root);
         let Some(top) = st.tree.dirs.get(&root) else { return };
         let sections: Vec<String> = top.dirs().map(|r| fs::join(&top.path, &r.name)).collect();
-        let mut films: Vec<Node> = Vec::new();
-        for s in &sections {
-            for path in self.films_of(st, s) {
-                let n = match path {
-                    Ok(path) => node(st, &path),
-                    Err(old) => *old,
-                };
-                if !n.empty() {
-                    films.push(n);
-                }
-            }
-        }
+        let chosen = |s: &str| st.choices.cinema.iter().find(|(k, _)| kinds::key(k) == kinds::key(s)).map(|(_, v)| *v);
+        // the archive decides whether there are trips, not the switches of the user; what was shown before is no proof
+        let trips = |s: &String| self.films_of(st, s, None).iter().any(|f| f.as_ref().map_or_else(|old| kinds::key(&old.p) != kinds::key(s), |_| true));
         // a folder of somebody who does not sort by trips: all its folders are films, or it is one itself
-        if films.is_empty() && st.shown.scanned > 0 {
-            let chosen = |s: &String| st.choices.cinema.iter().any(|(k, v)| !v && kinds::key(k) == kinds::key(s));
-            let wanted: Vec<&String> = sections.iter().filter(|s| !chosen(s)).collect();
-            let mut all: Vec<Node> = wanted.into_iter().map(|s| node(st, s)).filter(|n| !n.empty()).collect();
-            if sections.is_empty() {
-                all.extend(Some(node(st, &self.root)).filter(|n| !n.empty()));
-            }
-            films = all;
+        let plain = st.shown.scanned > 0 && !sections.iter().any(trips);
+        let mut found = Vec::new();
+        if plain && sections.is_empty() {
+            found.push(Ok(self.root.clone()));
         }
+        for s in &sections {
+            let choice = chosen(s);
+            if choice == Some(false) {
+                continue;
+            }
+            let of = if plain && choice.is_none() { Vec::new() } else { self.films_of(st, s, choice) };
+            if of.is_empty() && plain {
+                found.push(Ok(s.clone()));
+            }
+            found.extend(of);
+        }
+        let mut films: Vec<Node> = Vec::new();
+        for f in found {
+            films.push(match f {
+                Ok(path) => node(st, &path),
+                Err(old) => *old,
+            });
+        }
+        films.retain(|n| !n.empty());
         name_twins(&mut films);
         for f in &mut films {
             f.mo = names::month(fs::name(&f.p)).or_else(|| f.d.as_deref().and_then(names::month)).unwrap_or(0) as u8;
@@ -921,10 +927,10 @@ impl Library {
         }
     }
 
-    /// Paths of the films in a section, or what was shown before for folders nothing is known about now.
-    fn films_of(&self, st: &State, section: &str) -> Vec<std::result::Result<String, Box<Node>>> {
+    /// Paths of the films in a section, or what was shown before for folders nothing is known about now. `chosen`: what the
+    /// user wants, None when it is up to what is in it.
+    fn films_of(&self, st: &State, section: &str, chosen: Option<bool>) -> Vec<std::result::Result<String, Box<Node>>> {
         let key = kinds::key(section);
-        let chosen = st.choices.cinema.iter().find(|(k, _)| kinds::key(k) == key).map(|(_, v)| *v);
         let old = |under: &str| {
             let from = format!("{}/", kinds::key(under));
             let films = st.shown.films.iter().filter(move |f| (kinds::key(&f.p) + "/").starts_with(&from));

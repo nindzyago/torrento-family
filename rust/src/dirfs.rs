@@ -44,13 +44,26 @@ impl DirFs {
         Ok(out)
     }
 
+    /// A stick that was pulled out has no files, but they are not gone: it is away, like a NAS that is switched off.
+    fn sure<T>(&self, answer: Result<T>) -> Result<T> {
+        if answer.is_err() { there(self.whole.then_some(self.base.as_path()))?; }
+        answer
+    }
+
     fn file(&self, path: &str) -> Result<DirFile> {
         let file = OpenOptions::new().read(true).open(self.local(path)?).map_err(error)?;
         let meta = file.metadata().map_err(error)?;
         if meta.is_dir() {
             return Err(FsError::Bad("a folder, not a file".into()));
         }
-        Ok(DirFile { size: meta.len(), file })
+        Ok(DirFile { size: meta.len(), file, base: self.whole.then(|| self.base.clone()) })
+    }
+}
+
+fn there(base: Option<&Path>) -> Result<()> {
+    match base.map(std::fs::read_dir) {
+        Some(Err(e)) => Err(FsError::Offline(e.to_string())),
+        _ => Ok(()),
     }
 }
 
@@ -101,16 +114,19 @@ impl Fs for DirFs {
             shares.retain(|e| e.dir && !e.name.starts_with('.'));
             return Ok(shares);
         }
-        children(&self.local(path)?)
+        let found = self.sure(self.local(path).and_then(|p| children(&p)))?;
+        // what is pulled out in the middle looks like a folder with less in it
+        there(self.whole.then_some(self.base.as_path()))?;
+        Ok(found)
     }
 
     fn stat(&self, path: &str) -> Result<Entry> {
-        let meta = std::fs::metadata(self.local(path)?).map_err(error)?;
+        let meta = self.sure(self.local(path).and_then(|p| std::fs::metadata(p).map_err(error)))?;
         Ok(entry(name(path.trim_end_matches('/')).to_string(), &meta))
     }
 
     fn read(&self, _lane: Lane, path: &str, offset: u64, len: usize) -> Result<Vec<u8>> {
-        let file = self.file(path)?;
+        let file = self.sure(self.file(path))?;
         let mut out = vec![0; file.size.saturating_sub(offset).min(len as u64) as usize];
         let n = file.read_at(offset, &mut out)?;
         out.truncate(n);
@@ -118,21 +134,23 @@ impl Fs for DirFs {
     }
 
     fn open(&self, path: &str) -> Result<Box<dyn File>> {
-        Ok(Box::new(self.file(path)?))
+        Ok(Box::new(self.sure(self.file(path))?))
     }
 
     fn remove(&self, path: &str) -> Result<()> {
         let file = self.local(path)?;
-        if std::fs::symlink_metadata(&file).map_err(error)?.is_dir() {
+        if self.sure(std::fs::symlink_metadata(&file).map_err(error))?.is_dir() {
             return Err(FsError::Bad("a folder, not a file".into()));
         }
-        std::fs::remove_file(file).map_err(error)
+        self.sure(std::fs::remove_file(file).map_err(error))
     }
 }
 
 struct DirFile {
     file: std::fs::File,
     size: u64,
+    /// what has to be there for an error to be one of this file
+    base: Option<PathBuf>,
 }
 
 impl File for DirFile {
@@ -147,7 +165,10 @@ impl File for DirFile {
                 Ok(0) => break,
                 Ok(n) => done += n,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(error(e)),
+                Err(e) => {
+                    there(self.base.as_deref())?;
+                    return Err(error(e));
+                }
             }
         }
         Ok(done)
@@ -241,6 +262,25 @@ mod tests {
         assert_eq!(fs.list("/Media/../in").unwrap_err(), FsError::NotFound);
         assert!(matches!(fs.open("/Media"), Err(FsError::Bad(_))));
         assert_eq!(DirFs::new(t.0.join("gone"), "Media").check().unwrap_err(), FsError::NotFound);
+    }
+
+    #[test]
+    fn a_stick_that_is_pulled_out_is_away() {
+        let t = Temp::new("stick");
+        t.put("in/Trips/a.jpg", b"x");
+        let fs = DirFs::whole(t.0.join("in"), "Stick");
+        assert_eq!(fs.stat("/Stick/none.jpg").unwrap_err(), FsError::NotFound);
+        std::fs::rename(t.0.join("in"), t.0.join("out")).unwrap();
+        let away = |e: FsError| assert_eq!(e.code(), "offline");
+        away(fs.list("/Stick/Trips").unwrap_err());
+        away(fs.stat("/Stick/Trips/a.jpg").unwrap_err());
+        away(fs.read(Lane::Head, "/Stick/Trips/a.jpg", 0, 1).unwrap_err());
+        away(fs.open("/Stick/Trips/a.jpg").err().unwrap());
+        away(fs.remove("/Stick/Trips/a.jpg").unwrap_err());
+        // the reason goes to the user: not there, or no access
+        assert_eq!(fs.check().unwrap_err(), FsError::NotFound);
+        std::fs::rename(t.0.join("out"), t.0.join("in")).unwrap();
+        assert_eq!(names(fs.list("/Stick/Trips").unwrap()), ["a.jpg"]);
     }
 
     #[test]

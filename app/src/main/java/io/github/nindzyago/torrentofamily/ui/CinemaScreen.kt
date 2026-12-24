@@ -462,10 +462,12 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
     val settings = LocalServices.current.settings
     val hidden = show != Show.All
     val source = LocalServices.current.library
-    val offline = (library.connection as? Connection.Offline)?.takeIf { !hidden }
-    val refused = offline?.code == "auth"
+    // a password is what a person can do something about, so it comes first
+    val refusal = library.sources.firstOrNull { (it.connection as? Connection.Offline)?.code == "auth" }.takeIf { !hidden }
+    val refused = refusal != null
+    val offline = ((refusal?.connection ?: library.connection) as? Connection.Offline)?.takeIf { !hidden }
     val empty = library.known && library.connection == Connection.Online && library.scan == null
-    val title = if (hidden) stringResource(show.nothing) else connectionText(library.connection) ?: stringResource(if (empty) R.string.empty_title else R.string.first_title)
+    val title = if (hidden) stringResource(show.nothing) else connectionText(offline ?: library.connection) ?: stringResource(if (empty) R.string.empty_title else R.string.first_title)
     val text = if (hidden) stringResource(R.string.no_kind_hint) else if (offline != null) errorHint(offline.code) else stringResource(if (empty) R.string.empty_hint else R.string.first_hint)
     val button = when {
         hidden -> stringResource(R.string.show_everything)
@@ -495,7 +497,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
                         state.spot = state.spot.copy(header = -1)
                         settings.show(Show.All)
                     }
-                    refused -> nav.open(Screen.Setup(library.sources.firstOrNull { it.connection == offline }?.name))
+                    refused -> nav.open(Screen.Setup(refusal?.name))
                     else -> source.retry()
                 }
                 else -> state.spot = moveInCinema(CinemaSpot(header = at), key, repeat, pages = 1, tiles = 1, pills = HeaderPill.entries.size)

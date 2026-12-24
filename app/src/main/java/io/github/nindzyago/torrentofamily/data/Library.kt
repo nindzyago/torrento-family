@@ -57,10 +57,9 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     /** The source a file or a folder belongs to. */
     private fun archiveOf(path: String): Archive? {
-        val name = path.substring(minOf(1, path.length)).substringBefore('/')
         val all = archives.value
         // links of a NAS that is shown as it is may lead to its other shares
-        return all.firstOrNull { it.nas.name == name } ?: all.firstOrNull { it.nas.open }
+        return all.firstOrNull { path == it.root || path.startsWith(it.root + "/") } ?: all.firstOrNull { it.nas.open }
     }
 
     private fun archive(path: String): Archive = archiveOf(path) ?: throw NasException("offline", "no such source")
@@ -80,12 +79,19 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     /** Tries to connect again the source of [path], or all of them. */
     fun retry(path: String = "") {
-        if (path.isEmpty()) archives.value.forEach { it.retry() } else archiveOf(path)?.retry()
+        if (path.isNotEmpty()) {
+            archiveOf(path)?.retry()
+            return
+        }
+        // a refused password only when there is nothing else to try: every refusal brings the NAS closer to blocking the box
+        val all = archives.value
+        all.filterNot { (it.state.value.connection as? Connection.Offline)?.code == "auth" }.ifEmpty { all }.forEach { it.retry() }
     }
 
     /**
      * Checks a source and, when it is good, saves it and starts reading. [instead]: the name of the source it replaces, null
-     * for one more. Throws [NasException], "twice" when it is there already; nothing changes then.
+     * for one more. Throws [NasException], "twice" when it is there already and
+     * "library" for a part of a Final Cut library; nothing changes then.
      */
     suspend fun connect(wanted: Nas, instead: String? = null) {
         var made: Core? = null
@@ -94,7 +100,9 @@ class Library(context: Context, private val settings: Settings, private val hidd
             withContext(Dispatchers.IO) {
                 val others = archives.value.map { it.nas }.filter { it.name != instead }
                 if (others.any { it.overlaps(wanted) }) throw NasException("twice", "this source is there already")
-                named = wanted.named(others, archives.value.firstOrNull { it.nas.name == instead }?.nas)
+                val old = archives.value.firstOrNull { it.nas.name == instead }?.nas
+                if (wanted.insideLibrary && old?.share != wanted.share) throw NasException("library", "a part of a Final Cut library")
+                named = wanted.named(others, old)
                 val fresh = openCore(named).also { made = it }
                 fresh.call { FamilyCore.check(it) }
                 // a good password is not enough: is the folder there, and may this user read it?
@@ -211,9 +219,18 @@ class Library(context: Context, private val settings: Settings, private val hidd
         _deletion.value = Deletion(doomed.size)
         scope.launch {
             try {
-                for (portion in Deletion.portions(doomed)) {
+                for ((archive, own) in doomed.groupBy { archiveOf(it.path) }) {
+                    var rest = own.size
+                    for (portion in if (archive == null) emptyList() else Deletion.portions(own)) {
+                        if (stopDeleting) break
+                        rest -= portion.size
+                        // this source is gone: the rest of it was not even asked about, the others may be there
+                        val away = deletePortion(archive!!, portion) ?: continue
+                        _deletion.update { it?.plus(List(rest) { away }) }
+                        break
+                    }
+                    if (archive == null) _deletion.update { it?.plus(List(rest) { "offline" }) }
                     if (stopDeleting) break
-                    if (!deletePortion(portion)) break
                 }
             } finally {
                 withContext(NonCancellable) {
@@ -238,42 +255,44 @@ class Library(context: Context, private val settings: Settings, private val hidd
         return items.filter { i -> known[i.path].let { it != null && it.size == i.size && it.mtime == i.mtime } }
     }
 
-    /** False when the NAS is gone. */
-    private suspend fun deletePortion(all: List<MediaItem>): Boolean {
-        val archive = archiveOf(all[0].path) ?: return true
+    /** Null, or why there is no use in asking about more files of [archive]. */
+    private suspend fun deletePortion(archive: Archive, all: List<MediaItem>): String? {
         // it may only be waking up
         archive.online()
-        if (stopDeleting) return false
+        if (stopDeleting) return null
         // brought back a moment ago: not to be touched
         val wanted = stillHidden(all)
         _deletion.update { it?.copy(total = it.total - (all.size - wanted.size)) }
         val needed = neededElsewhere(archive, wanted)
-        val items = if (needed == null) emptyList() else wanted.filter { it.name !in needed }
+        val items = if (needed == null) emptyList() else wanted.filter { it.fileName !in needed }
         _deletion.update { it?.plus(List(wanted.size - items.size) { if (needed == null) "early" else "kept" }) }
-        if (items.isEmpty()) return true
+        if (items.isEmpty()) return null
         val files = JSONArray(items.map { JSONObject().put("p", it.path).put("s", it.size).put("m", it.mtime) }).toString()
         val answers = try {
             withContext(Dispatchers.IO) { JSONArray(archive.net { FamilyCore.remove(it, files) }) }.let { a -> List(a.length()) { a.getString(it) } }
         } catch (e: NasException) {
-            _deletion.update { it?.broken(e.code) }
-            return false
+            _deletion.update { it?.plus(List(items.size) { e.code }) }
+            return e.code
         }
         val gone = items.zip(answers).filter { it.second == Deletion.OK }.mapTo(HashSet()) { it.first.path }
         _deleted.update { it + gone }
         hidden.remove(gone, save = false)
         onDeleted(gone)
         val away = answers.firstOrNull { it in Deletion.AWAY }
-        _deletion.update { d -> d?.plus(answers)?.let { if (away == null) it else it.broken(away) } }
+        _deletion.update { d -> d?.plus(answers + List((items.size - answers.size).coerceAtLeast(0)) { away ?: "offline" }) }
         if (away != null) archive.failed(NasException(away, "during a deletion"))
-        return away == null
+        return away
     }
+
+    /** As it is on the disk; [MediaItem.name] is made for people. */
+    private val MediaItem.fileName get() = path.substringAfterLast('/')
 
     /**
      * Names of [items] that a Final Cut library of another source may lead to: [archive] knows only its own ones. Null when
      * some source was not read to the end yet and nobody knows what it needs.
      */
     private suspend fun neededElsewhere(archive: Archive, items: List<MediaItem>): Set<String>? = withContext(Dispatchers.IO) {
-        val names = JSONArray(items.map { it.name }).toString()
+        val names = JSONArray(items.map { it.fileName }).toString()
         archives.value.filter { it !== archive }.flatMapTo(HashSet()) { other ->
             other.opened()
             try {
@@ -331,8 +350,7 @@ class Library(context: Context, private val settings: Settings, private val hidd
     /** Waits until the source of [path] is there, however long it takes; false when there is no such source. */
     internal suspend fun awaitOnline(path: String): Boolean {
         val archive = archiveOf(path) ?: return false
-        archive.awaitOnline()
-        return true
+        return archive.awaitOnline()
     }
 
     /** A call that may go to the source of [path]. Blocks; fails at once while there is no connection. */
@@ -351,9 +369,8 @@ class Library(context: Context, private val settings: Settings, private val hidd
     /** What the core of [nas] has to know of the choices: of what is hidden only its own. */
     private fun forCore(nas: Nas): String {
         val mine = "/${nas.name}/"
-        val others = archives.value.map { it.nas }.filter { it.name != nas.name }.map { "/${it.name}/" }
-        // as in archiveOf: what belongs to nobody else may be in another share of this one
-        val paths = hidden.paths.value.filterTo(LinkedHashSet()) { p -> p.startsWith(mine) || nas.open && others.none(p::startsWith) }
+        // links may lead to other shares, and those may be sources of their own by now
+        val paths = hidden.paths.value.filterTo(LinkedHashSet()) { p -> nas.open || p.startsWith(mine) }
         return Settings.forCore(settings.choices.value, paths)
     }
 

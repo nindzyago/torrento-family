@@ -290,6 +290,16 @@ fn a_source_without_trips() {
     assert_eq!(short(&shown(&l)["films"]), ["Дача 1/0", "Коты 1/0"]);
     l.configure(&serde_json::json!({ "cinema": { "/Media/Дача": false } }).to_string()).unwrap();
     assert_eq!(short(&shown(&l)["films"]), ["Коты 1/0"]);
+    // on again: the others stay as they are
+    l.configure(&serde_json::json!({ "cinema": { "/Media/Дача": true } }).to_string()).unwrap();
+    assert_eq!(short(&shown(&l)["films"]), ["Дача 1/0", "Коты 1/0"]);
+    // the only trips are switched off: other folders do not become films for that
+    let fs = Mem::new(&[("/Media/Поездки/Озеро 2024/a.jpg", 1), ("/Media/Поездки/Горы 2023/b.jpg", 2), ("/Media/Разное/c.jpg", 3)]);
+    let l = library(&fs, None);
+    l.refresh(QUIET).unwrap();
+    assert_eq!(short(&shown(&l)["films"]).len(), 2);
+    l.configure(&serde_json::json!({ "cinema": { "/Media/Поездки": false } }).to_string()).unwrap();
+    assert!(short(&shown(&l)["films"]).is_empty());
     // one folder with nothing but pictures
     let fs = Mem::new(&[("/Media/a.jpg", 1), ("/Media/b.mp4", 2)]);
     let l = library(&fs, None);

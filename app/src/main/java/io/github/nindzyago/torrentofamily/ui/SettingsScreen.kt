@@ -53,6 +53,8 @@ import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.FrameSource
 import io.github.nindzyago.torrentofamily.data.Settings
 import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.LibraryState
+import io.github.nindzyago.torrentofamily.data.Node
 import io.github.nindzyago.torrentofamily.data.Source
 import io.github.nindzyago.torrentofamily.data.Split
 import kotlinx.coroutines.delay
@@ -185,6 +187,9 @@ private fun RadioRow(title: String, selected: Boolean, hint: String? = null, onC
     }
 }
 
+/** With several sources two of them may have a section of the same name. */
+private fun LibraryState.label(section: Node): String = section.title + if (sources.size > 1) " (" + source(section.path)?.name + ")" else ""
+
 /** Which sections of the archive give films to the main screen. */
 @Composable
 private fun FilmsSection() {
@@ -196,7 +201,7 @@ private fun FilmsSection() {
     library.sections.forEach { section ->
         // what the user has not decided, the core has: films are there or not
         val on = choices.cinema[section.path] ?: remember(section.path, library.films) { library.films.any { it.path == section.path || it.path.startsWith(section.path + "/") } }
-        SwitchRow(section.title + if (library.sources.size > 1) " (" + library.source(section.path)?.name + ")" else "", on) { services.settings.update { it.copy(cinema = it.cinema + (section.path to !on)) } }
+        SwitchRow(library.label(section), on) { services.settings.update { it.copy(cinema = it.cinema + (section.path to !on)) } }
     }
 }
 
@@ -265,7 +270,7 @@ private fun FrameSection() {
     SectionHeader(stringResource(R.string.frame_source_title))
     RadioRow(stringResource(R.string.frame_source_films), frame.source == FrameSource.Films) { pick(FrameSource.Films) }
     RadioRow(stringResource(R.string.header_favorites), frame.source == FrameSource.Favorites) { pick(FrameSource.Favorites) }
-    library.sections.forEach { s -> RadioRow(s.title, frame.source == FrameSource.Folder(s.path)) { pick(FrameSource.Folder(s.path)) } }
+    library.sections.forEach { s -> RadioRow(library.label(s), frame.source == FrameSource.Folder(s.path)) { pick(FrameSource.Folder(s.path)) } }
     // a folder that is not among the sections any more
     val other = (frame.source as? FrameSource.Folder)?.path?.takeIf { p -> library.sections.none { it.path == p } }
     if (other != null) RadioRow(crumbs(other).lastOrNull() ?: other, true) { }
@@ -355,6 +360,8 @@ private fun SourceBlock(source: Source, nav: Nav) {
         Text(status, fontSize = Type.Body, color = Palette.Text)
     }
     if (offline != null) Text(errorHint(offline.code), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+    val access = mediaAccess()
+    LaunchedEffect(access.allowed) { if (access.allowed && offline?.code == "permission") library.retry("/" + source.name) }
     // the second press disconnects: the first may be a slip, and typing the password with a remote takes minutes
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) {
@@ -367,7 +374,7 @@ private fun SourceBlock(source: Source, nav: Nav) {
     val again = stringResource(R.string.source_remove_sure)
     // always there: a button that disappears when the NAS answers would take the focus with it
     Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
-        TvButton(stringResource(R.string.nas_check), { library.retry("/" + source.name) })
+        TvButton(stringResource(R.string.nas_check), { if (offline?.code == "permission" && !access.allowed) access.ask() else library.retry("/" + source.name) })
         if (!folder) TvButton(stringResource(R.string.nas_change), { nav.open(Screen.Setup(source.name)) })
     }
     TvButton(if (sure) again else ask, { if (sure) library.disconnect(source.name) else sure = true }, sizedFor = listOf(ask, again))

@@ -108,8 +108,8 @@ data class LibraryState(
 ) {
     /** The source a file or a folder belongs to; null for the whole archive. */
     fun source(path: String): Source? {
-        val name = path.removePrefix("/").substringBefore('/')
-        return if (name.isEmpty()) sources.singleOrNull() else sources.firstOrNull { it.name == name } ?: sources.singleOrNull()
+        val own = if (path.isEmpty()) null else sources.firstOrNull { path == "/" + it.name || path.startsWith("/" + it.name + "/") }
+        return own ?: sources.singleOrNull()
     }
 
     /** The connection to where [path] is, which may be away while others are there. */
