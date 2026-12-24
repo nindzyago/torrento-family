@@ -388,6 +388,9 @@ mod tests {
         fn open(&self, _: &str) -> Result<Box<dyn File>> {
             Err(FsError::NotFound)
         }
+        fn remove(&self, _: &str) -> Result<()> {
+            panic!("reading deletes nothing")
+        }
     }
 
     fn one(data: &[u8]) -> One {

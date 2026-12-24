@@ -1,4 +1,5 @@
-//! What the rest of the core sees of a file server. There are no write calls here on purpose.
+//! What the rest of the core sees of a file server. The only call that changes anything is [`Fs::remove`]: one file, by its
+//! path, and only [`crate::library::Library::remove`] makes it. There is no way to write, move or rename.
 use std::fmt;
 
 /// One name in a folder. `mtime` is unix time in seconds.
@@ -83,6 +84,9 @@ pub trait Fs: Send + Sync {
     fn read(&self, lane: Lane, path: &str, offset: u64, len: usize) -> Result<Vec<u8>>;
     /// Opens a file for watching: reads ahead on the Play lane.
     fn open(&self, path: &str) -> Result<Box<dyn File>>;
+    /// Deletes one file, never a folder. After a broken connection the answer may be `NotFound` for a file that this very
+    /// call has deleted.
+    fn remove(&self, path: &str) -> Result<()>;
 }
 
 /// `/a/b/c` -> `/a/b`; `/a` -> ``.

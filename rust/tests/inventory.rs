@@ -77,8 +77,11 @@ impl Fs for Mem {
         self.request("list", path)?;
         self.dirs.lock().unwrap().get(path).cloned().ok_or(FsError::NotFound)
     }
-    fn stat(&self, _: &str) -> Result<Entry> {
-        Err(FsError::NotFound)
+    fn stat(&self, path: &str) -> Result<Entry> {
+        self.request("stat", path)?;
+        let (dir, name) = path.rsplit_once('/').unwrap();
+        let dirs = self.dirs.lock().unwrap();
+        dirs.get(dir).and_then(|d| d.iter().find(|e| e.name == name)).cloned().ok_or(FsError::NotFound)
     }
     fn read(&self, lane: Lane, path: &str, offset: u64, len: usize) -> Result<Vec<u8>> {
         assert_eq!((lane, offset), (Lane::List, 0));
@@ -93,6 +96,15 @@ impl Fs for Mem {
     }
     fn open(&self, _: &str) -> Result<Box<dyn File>> {
         Err(FsError::NotFound)
+    }
+    fn remove(&self, path: &str) -> Result<()> {
+        self.request("remove", path)?;
+        let (dir, name) = path.rsplit_once('/').unwrap();
+        let mut dirs = self.dirs.lock().unwrap();
+        let list = dirs.get_mut(dir).ok_or(FsError::NotFound)?;
+        let at = list.iter().position(|e| e.name == name && !e.dir).ok_or(FsError::NotFound)?;
+        list.remove(at);
+        Ok(())
     }
 }
 
@@ -267,6 +279,107 @@ fn settings() {
     assert_ne!(shown(&again)["films"][1]["f"][0]["p"], cover);
     assert_eq!(fs.lists.load(SeqCst), requests);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+fn hide(l: &Library, paths: &[&str]) {
+    l.configure(&serde_json::json!({ "hidden": paths }).to_string()).unwrap();
+}
+
+#[test]
+fn hidden_files_are_seen_nowhere() {
+    let fs = Mem::new(&[
+        ("/Media/Поездки/Озеро 2024/a.jpg", 1),
+        ("/Media/Поездки/Озеро 2024/b.jpg", 2),
+        ("/Media/Поездки/Озеро 2024/Видео/c.mp4", 3),
+        // the same picture once more
+        ("/Media/Поездки/Озеро 2024/Копия/a.jpg", 1),
+        ("/Media/Поездки/Горы 2023/d.jpg", 4),
+    ]);
+    fs.link("/Media/Поездки/Горы 2023.fcpbundle/День/Original Media/c.mp4", "/Volumes/Media/Поездки/Озеро 2024/Видео/c.mp4");
+    let dir = temp("hidden");
+    let l = library(&fs, Some(&dir));
+    l.refresh(QUIET).unwrap();
+    let films = ["Озеро 2024 2/1", "Горы 2023 1/0", "Горы 2023, монтаж 0/1"];
+    assert_eq!(short(&shown(&l)["films"]), films);
+    let requests = fs.log.lock().unwrap().len();
+    let (a, c) = ("/Media/Поездки/Озеро 2024/a.jpg", "/Media/Поездки/Озеро 2024/Видео/c.mp4");
+    hide(&l, &[a, c]);
+    // the library that only leads to the video has nothing to show any more
+    assert_eq!(short(&shown(&l)["films"]), ["Озеро 2024 1/0", "Горы 2023 1/0"]);
+    assert_eq!(names(&shown(&l)["films"][0]["f"]), ["b.jpg"]);
+    let album = page(l.album_json("/Media/Поездки/Озеро 2024", false)).unwrap();
+    assert_eq!((names(&album["items"]), names(&album["hidden"])), (vec!["b.jpg"], vec!["a.jpg", "c.mp4"]));
+    let folder = page(l.folder_json("/Media/Поездки/Озеро 2024", false)).unwrap();
+    assert_eq!((names(&folder["items"]), names(&folder["hidden"])), (vec!["b.jpg"], vec!["a.jpg"]));
+    // the folder of the video is not worth opening, the one with the copy is
+    assert_eq!(names(&folder["kids"]), ["Копия"]);
+    let inside = page(l.album_json("/Media/Поездки/Озеро 2024/Видео", false)).unwrap();
+    assert_eq!((names(&inside["items"]).len(), names(&inside["hidden"])), (0, vec!["c.mp4"]));
+    // the next start knows it before anything is asked
+    drop(l);
+    let l = library(&fs, Some(&dir));
+    assert_eq!(short(&shown(&l)["films"]), ["Озеро 2024 1/0", "Горы 2023 1/0"]);
+    assert_eq!(names(&page(l.album_json("/Media/Поездки/Озеро 2024", false)).unwrap()["items"]), ["b.jpg"]);
+    hide(&l, &[]);
+    assert_eq!(short(&shown(&l)["films"]), films);
+    assert_eq!(fs.log.lock().unwrap().len(), requests, "hiding asked the NAS for something");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn remove(l: &Library, files: &[(&str, u64)]) -> Vec<String> {
+    let files: Vec<Value> = files.iter().map(|(p, s)| serde_json::json!({ "p": p, "s": s, "m": TIME })).collect();
+    serde_json::from_str(&l.remove(&Value::from(files).to_string()).unwrap()).unwrap()
+}
+
+#[test]
+fn deletes_only_what_it_was_told_to() {
+    const T: &str = "/Media/Поездки/Озеро 2024";
+    let all = [
+        "a.CR2", "a.JPG", "a.xmp", "b.CR2", "b.CR2.xmp", "b.xmp", "bb.xmp", "D_1.MP4", "D_1.LRF", "d_1.thm", "keep.jpg", "notes.txt", "used.mov", "lost.mov",
+        "D/VIDEO_TS/VTS_01_1.VOB", "old.jpg",
+    ];
+    let paths: Vec<String> = all.iter().map(|n| format!("{T}/{n}")).collect();
+    let fs = Mem::new(&paths.iter().map(|p| (p.as_str(), 5)).collect::<Vec<_>>());
+    let bundle = format!("{T}/Клип.fcpbundle/День/Original Media");
+    fs.add(&format!("{bundle}/own.mov"), 5);
+    fs.link(&format!("{bundle}/used.mov"), "/Volumes/Media/Поездки/Озеро 2024/used.mov");
+    fs.link(&format!("{bundle}/lost.mov"), "/Volumes/Media/Нет/lost.mov");
+    // leads nowhere, but there is a file with this name in another trip
+    fs.link(&format!("{bundle}/far.mov"), "/Volumes/Media/Нет/far.mov");
+    fs.add("/Media/Поездки/Горы 2023/far.mov", 5);
+    let l = library(&fs, None);
+    let file = |n: &str| format!("{T}/{n}");
+    // before the first walk nobody knows what the libraries need
+    assert_eq!(remove(&l, &[(&file("a.CR2"), 5)]), ["early"]);
+    l.refresh(QUIET).unwrap();
+    fs.log.lock().unwrap().clear();
+
+    let own = format!("{bundle}/own.mov");
+    let kept = [
+        own.as_str(), &file("used.mov"), &file("lost.mov"), "/Media/Поездки/Горы 2023/far.mov", &file("D/VIDEO_TS/VTS_01_1.VOB"), &file("notes.txt"), &file("a.xmp"), T, "/Media", "/Other/x.jpg",
+        "/Mediaother/x.jpg", "/Media/Поездки/../Поездки/Озеро 2024/keep.jpg", "",
+    ];
+    let answers = remove(&l, &kept.iter().map(|p| (*p, 5)).collect::<Vec<_>>());
+    assert!(answers.iter().all(|a| a == "kept"), "{answers:?}");
+    assert!(fs.log.lock().unwrap().is_empty(), "the NAS was asked: {:?}", fs.log);
+
+    // another file is there now
+    assert_eq!(remove(&l, &[(&file("old.jpg"), 6), (&file("gone.jpg"), 5)]), ["changed", "ok"]);
+    assert_eq!(remove(&l, &[(&file("a.CR2"), 5), (&file("b.CR2"), 5), (&file("D_1.MP4"), 5)]), ["ok", "ok", "ok"]);
+    let mut left: Vec<String> = fs.list(T).unwrap().into_iter().filter(|e| !e.dir).map(|e| e.name).collect();
+    left.sort();
+    // the notes of a.CR2 belong to a.JPG as well
+    assert_eq!(left, ["a.JPG", "a.xmp", "bb.xmp", "keep.jpg", "lost.mov", "notes.txt", "old.jpg", "used.mov"]);
+    let album = page(l.album_json(T, false)).unwrap();
+    assert!(!names(&album["items"]).contains(&"D_1.MP4"));
+
+    // no right to delete, and a NAS that goes away in the middle
+    fs.fail(&file("keep.jpg"), FsError::Denied);
+    assert_eq!(remove(&l, &[(&file("keep.jpg"), 5), (&file("old.jpg"), 5)]), ["denied", "ok"]);
+    fs.alive.store(1, SeqCst);
+    assert_eq!(remove(&l, &[(&file("a.JPG"), 5), ("/Media/Другое/z.jpg", 5)]), ["offline", "offline"]);
+    fs.alive.store(usize::MAX, SeqCst);
+    assert!(fs.list(T).unwrap().iter().any(|e| e.name == "a.JPG"));
 }
 
 #[test]

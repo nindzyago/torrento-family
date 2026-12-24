@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 /// or a pulled plug fails the checksum and is thrown away.
 pub struct Cache {
     dir: PathBuf,
-    limit: u64,
+    limit: AtomicU64,
     /// None until the folder is read, which takes a while with thousands of files and is not needed for reading
     index: Mutex<Option<Index>>,
     names: AtomicU64,
@@ -24,13 +24,15 @@ struct Index {
 
 const MAGIC: &[u8] = b"TFC1";
 const EXT: &str = "pic";
+/// No tile is larger than this, and hardly any picture for the whole screen is smaller.
+const TILE: u64 = 64 << 10;
 /// Writing the time of use every time would wear the flash for nothing.
 const TOUCH: Duration = Duration::from_secs(24 * 3600);
 
 impl Cache {
     /// Touches no files; a folder that cannot be used makes a cache that remembers nothing.
     pub fn open(dir: PathBuf, limit_bytes: u64) -> Cache {
-        Cache { dir, limit: limit_bytes, index: Mutex::new(None), names: AtomicU64::new(0) }
+        Cache { dir, limit: AtomicU64::new(limit_bytes), index: Mutex::new(None), names: AtomicU64::new(0) }
     }
 
     pub fn get(&self, key: &str) -> Option<Vec<u8>> {
@@ -55,7 +57,7 @@ impl Cache {
 
     pub fn put(&self, key: &str, data: &[u8]) {
         let size = (MAGIC.len() + 2 + key.len() + 8 + data.len()) as u64;
-        if key.len() > u16::MAX as usize || data.is_empty() || size > self.limit / 8 {
+        if key.len() > u16::MAX as usize || data.is_empty() || size > self.limit() / 8 {
             return;
         }
         let id = hash(key.as_bytes());
@@ -78,7 +80,23 @@ impl Cache {
         index.forget(id);
         index.files.insert(id, (size, SystemTime::now()));
         index.total += size;
-        if index.total > self.limit {
+        if index.total > self.limit() {
+            self.shrink(index);
+        }
+    }
+
+    fn limit(&self) -> u64 {
+        self.limit.load(Ordering::Relaxed)
+    }
+
+    /// The user has given it more room or less; with less the oldest pictures go at once.
+    pub fn set_limit(&self, bytes: u64) {
+        if self.limit.swap(bytes, Ordering::Relaxed) == bytes {
+            return;
+        }
+        let mut index = self.lock();
+        let index = self.read_index(&mut index);
+        if index.total > bytes {
             self.shrink(index);
         }
     }
@@ -124,16 +142,27 @@ impl Cache {
         })
     }
 
-    /// Down to 90 % at once, so that the next pictures do not wait for it.
+    /// Down to 90 % at once, so that the next pictures do not wait for it. Whole screens go first, until they have a
+    /// quarter of the room: one takes as much as fourteen tiles, and an album without tiles is what people notice.
     fn shrink(&self, index: &mut Index) {
-        let mut all: Vec<(SystemTime, u64)> = index.files.iter().map(|(id, f)| (f.1, *id)).collect();
+        let limit = self.limit();
+        let mut all: Vec<(SystemTime, u64, u64)> = index.files.iter().map(|(id, f)| (f.1, *id, f.0)).collect();
         all.sort_unstable();
-        for (_, id) in all {
-            if index.total <= self.limit / 10 * 9 {
-                break;
+        let mut screens: u64 = all.iter().map(|f| f.2).filter(|size| *size > TILE).sum();
+        for large in [true, false] {
+            for (_, id, size) in &all {
+                if index.total <= limit / 10 * 9 || (large && screens <= limit / 4) {
+                    break;
+                }
+                if (large && *size <= TILE) || !index.files.contains_key(id) {
+                    continue;
+                }
+                if *size > TILE {
+                    screens = screens.saturating_sub(*size);
+                }
+                let _ = fs::remove_file(self.path(*id));
+                index.forget(*id);
             }
-            let _ = fs::remove_file(self.path(id));
-            index.forget(id);
         }
     }
 
@@ -232,6 +261,29 @@ mod tests {
             assert!(c.size() <= 100_000);
         }
         assert!(c.get("k1").is_none() && c.get("k199").is_some());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn whole_screens_give_way_to_tiles() {
+        let d = dir("kinds");
+        let c = Cache::open(d.clone(), 4 << 20);
+        for i in 0..40 {
+            c.put(&format!("tile{i}"), &[1; 20_000]);
+        }
+        for i in 0..30 {
+            c.put(&format!("screen{i}"), &vec![2; 200_000]);
+        }
+        assert!((0..40).all(|i| c.get(&format!("tile{i}")).is_some()));
+        assert!(c.get("screen0").is_none() && c.get("screen29").is_some());
+        // tiles alone may take it all
+        for i in 40..400 {
+            c.put(&format!("tile{i}"), &[1; 20_000]);
+        }
+        assert!(c.size() <= 4 << 20 && c.size() > 3 << 20);
+        assert!(c.get("tile399").is_some() && c.get("tile40").is_none());
+        c.set_limit(1 << 20);
+        assert!(c.size() <= 1 << 20 && c.size() > 700_000 && c.get("tile399").is_some());
         let _ = fs::remove_dir_all(d);
     }
 

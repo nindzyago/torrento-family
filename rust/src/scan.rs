@@ -107,6 +107,8 @@ impl Item {
 #[derive(Default)]
 pub struct Album {
     pub items: Vec<Item>,
+    /// what would be among them, had the user not hidden it
+    pub hidden: Vec<Item>,
     /// false while some folder below was never listed or a link was not read
     pub complete: bool,
 }
@@ -199,6 +201,8 @@ pub fn link_target(data: &[u8]) -> Option<String> {
 #[derive(Default)]
 pub struct Tree {
     pub dirs: BTreeMap<String, Dir>,
+    /// paths of the files the user does not want to see, spelled as in [Item::p]
+    pub hidden: HashSet<String>,
 }
 
 impl Tree {
@@ -350,17 +354,17 @@ impl Tree {
     }
 
     /// Items directly in a folder; for a library (or a part of it) all of them.
-    pub fn direct(&self, key: &str) -> Vec<Item> {
-        let Some(dir) = self.dirs.get(key) else { return Vec::new() };
+    pub fn direct(&self, key: &str) -> Album {
+        let Some(dir) = self.dirs.get(key) else { return Album::default() };
         if place(key) != Place::Folder || is_dvd_dir(fs::name(key)) {
-            return self.album(key).items;
+            return self.album(key);
         }
         let mut all = Vec::new();
         self.own(dir, &mut all);
         for r in dir.dirs().filter(|r| is_dvd_dir(&r.name)) {
             self.collect(&fs::join(key, &kinds::key(&r.name)), 1, &mut all, &mut true);
         }
-        self.finish(key, all, true).items
+        self.finish(key, all, true)
     }
 
     fn finish(&self, key: &str, all: Vec<(Item, bool)>, complete: bool) -> Album {
@@ -378,7 +382,9 @@ impl Tree {
         let mut keep = keep.into_iter();
         let mut items: Vec<Item> = all.into_iter().filter(|_| keep.next().unwrap_or(false)).map(|(i, _)| i).collect();
         self.pair_lost_proxies(key, &mut items);
-        Album { items, complete }
+        // last, so that a second copy of a hidden file does not come up in its place
+        let hidden = if self.hidden.is_empty() { Vec::new() } else { items.extract_if(.., |i| self.hidden.contains(&i.p)).collect() };
+        Album { items, hidden, complete }
     }
 
     /// Light copies left in another folder of the trip when the videos were moved. Cameras start their numbers anew,
@@ -552,7 +558,7 @@ mod tests {
         assert!(!t.complete("/m/s/l.fcpbundle"));
         t.put("/m/s/L.fcpbundle/ev/Original Media", vec![f("b.mov", 7), f("b.lrf", 3)], 0, 0);
         assert!(t.complete("/m/s/l.fcpbundle"));
-        let a = t.direct("/m/s/l.fcpbundle");
+        let a = t.direct("/m/s/l.fcpbundle").items;
         assert_eq!(names(&a), ["b.mov"]);
         assert_eq!(a[0].x.as_deref(), Some("/m/s/L.fcpbundle/ev/Original Media/b.lrf"));
     }
@@ -563,7 +569,7 @@ mod tests {
         t.put("/m/s/Праздник", vec![d("VIDEO_TS")], 0, 0);
         let parts = vec![f("VTS_01_2.VOB", 2), f("VTS_01_1.VOB", 1), f("VTS_01_0.VOB", 9), f("VIDEO_TS.IFO", 9), f("VIDEO_TS.VOB", 9)];
         t.put("/m/s/Праздник/VIDEO_TS", parts.clone(), 0, 0);
-        let a = t.direct("/m/s/праздник");
+        let a = t.direct("/m/s/праздник").items;
         assert_eq!((names(&a), a[0].s, a[0].v.len()), (vec!["Праздник"], 3, 2));
         assert!(a[0].v[0].ends_with("VTS_01_1.VOB") && a[0].p == a[0].v[0]);
         t.put("/m/s/Праздник/VIDEO_TS", [parts, vec![f("VTS_02_1.VOB", 5)]].concat(), 0, 0);

@@ -376,6 +376,9 @@ mod tests {
         fn open(&self, _: &str) -> Result<Box<dyn File>> {
             Err(FsError::NotFound)
         }
+        fn remove(&self, _: &str) -> Result<()> {
+            panic!("reading deletes nothing")
+        }
     }
 
     fn bx(kind: &[u8; 4], parts: &[&[u8]]) -> Vec<u8> {

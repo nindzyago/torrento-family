@@ -394,6 +394,19 @@ pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_a
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_remove<'l>(
+    env: EnvUnowned<'l>,
+    _: Class<'l>,
+    handle: jlong,
+    files: JString<'l>,
+) -> JString<'l> {
+    call(env, |env| {
+        let answers = find(&CORES, handle)?.library.remove(&text(env, &files)?)?;
+        Ok(env.new_string(answers)?)
+    })
+}
+
+#[no_mangle]
 pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_search<'l>(
     env: EnvUnowned<'l>,
     _: Class<'l>,
@@ -589,6 +602,21 @@ pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_c
     handle: jlong,
 ) -> jlong {
     call(env, |_| Ok(find(&CORES, handle)?.cache.as_ref().map_or(0, |c| c.size()) as jlong))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_cacheLimit<'l>(
+    env: EnvUnowned<'l>,
+    _: Class<'l>,
+    handle: jlong,
+    megabytes: jint,
+) {
+    call(env, |_| {
+        if let Some(cache) = &find(&CORES, handle)?.cache {
+            cache.set_limit((megabytes.max(1) as u64) << 20);
+        }
+        Ok(())
+    })
 }
 
 #[no_mangle]

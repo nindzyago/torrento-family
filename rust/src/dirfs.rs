@@ -113,6 +113,14 @@ impl Fs for DirFs {
     fn open(&self, path: &str) -> Result<Box<dyn File>> {
         Ok(Box::new(self.file(path)?))
     }
+
+    fn remove(&self, path: &str) -> Result<()> {
+        let file = self.local(path)?;
+        if std::fs::symlink_metadata(&file).map_err(error)?.is_dir() {
+            return Err(FsError::Bad("a folder, not a file".into()));
+        }
+        std::fs::remove_file(file).map_err(error)
+    }
 }
 
 struct DirFile {

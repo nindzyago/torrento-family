@@ -127,6 +127,30 @@ fn exercise(fs: &dyn Fs, share: &str) {
     });
 }
 
+/// Deleting, on a folder `Delete` of the share with what [fill] puts there.
+fn exercise_remove(fs: &dyn Fs, share: &str) {
+    let path = |p: &str| format!("/{share}/Delete/{p}");
+    let there = || names(&fs.list(&format!("/{share}/Delete")).unwrap()).iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(there(), ["Папка", "one.jpg", "two.jpg", "why\u{f025}.jpg"].map(String::from).into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+    fs.remove(&path("one.jpg")).unwrap();
+    fs.remove(&path("why\u{f025}.jpg")).unwrap();
+    assert_eq!(there(), ["two.jpg", "Папка"]);
+    assert_eq!(fs.remove(&path("one.jpg")).unwrap_err(), FsError::NotFound);
+    // a folder is never deleted, not even an empty one
+    assert!(matches!(fs.remove(&path("Папка")), Err(FsError::Bad(_))));
+    for p in ["", "/", &format!("/{share}"), &format!("/{share}/")] {
+        assert!(fs.remove(p).is_err(), "{p}");
+    }
+    assert_eq!(there(), ["two.jpg", "Папка"]);
+}
+
+fn fill(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir.join("Delete/Папка")).unwrap();
+    for n in ["one.jpg", "two.jpg", "why\u{f025}.jpg"] {
+        std::fs::write(dir.join("Delete").join(n), n).unwrap();
+    }
+}
+
 fn read_all(file: &dyn File, piece: usize) -> Vec<u8> {
     let (mut out, mut buf) = (Vec::new(), vec![0; piece]);
     loop {
@@ -169,6 +193,34 @@ fn a_local_folder() {
     let result = std::panic::catch_unwind(|| exercise(&DirFs::new(&dir, "Media"), "Media"));
     std::fs::remove_dir_all(&dir).unwrap();
     result.unwrap();
+}
+
+#[test]
+fn deletes_in_a_local_folder() {
+    let dir = std::env::temp_dir().join(format!("familycore-delete-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    fill(&dir);
+    let result = std::panic::catch_unwind(|| exercise_remove(&DirFs::new(&dir, "Media"), "Media"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    result.unwrap();
+}
+
+/// SMB_TEST_DELETE=share:folder names a share of the server of SMB_TEST that may be written to, and where it lies here.
+#[test]
+fn deletes_on_a_real_server() {
+    let (Ok(server), Ok(place)) = (std::env::var("SMB_TEST"), std::env::var("SMB_TEST_DELETE")) else {
+        eprintln!("SMB_TEST_DELETE is not set, no share to delete from");
+        return;
+    };
+    let parts: Vec<&str> = server.split(':').collect();
+    let [host, port, user, password, read_only] = parts[..] else { panic!("SMB_TEST=host:port:user:password:share") };
+    let (share, dir) = place.split_once(':').expect("SMB_TEST_DELETE=share:folder");
+    let fs = SmbFs::new(SmbConfig { host: host.into(), port: port.parse().unwrap(), user: user.into(), password: password.into() }).unwrap();
+    fill(std::path::Path::new(dir));
+    exercise_remove(&fs, share);
+    // an account that may only read
+    assert_eq!(fs.remove(&format!("/{read_only}/Trips/2024 Island/IMG_2.jpg")).unwrap_err(), FsError::Denied);
+    assert_eq!(fs.read(Lane::List, &format!("/{read_only}/Trips/2024 Island/IMG_2.jpg"), 0, 11).unwrap(), b"picture two");
 }
 
 #[test]
@@ -364,7 +416,7 @@ impl Server {
     }
 }
 
-/// Every test with this server is also a test that nothing on the NAS can change.
+/// Every test with this server is also a test that reading changes nothing on the NAS.
 impl Drop for Server {
     fn drop(&mut self) {
         if !std::thread::panicking() {

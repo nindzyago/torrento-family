@@ -59,6 +59,9 @@ struct Choices {
     cinema: HashMap<String, bool>,
     #[serde(default)]
     covers: HashMap<String, String>,
+    /// paths of the files that are not shown
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    hidden: BTreeSet<String>,
 }
 
 impl Choices {
@@ -198,6 +201,7 @@ impl Library {
         let mut state = State::default();
         if let Some(saved) = dir.as_deref().and_then(|d| read_shown(d, &root)) {
             state.choices = saved.choices;
+            state.tree.hidden = state.choices.hidden.iter().cloned().collect();
             state.shown = saved.shown;
             for n in state.shown.films.iter().chain(&state.shown.sections).filter(|n| n.ph >= 0) {
                 state.nodes.insert(kinds::key(&n.p), Known { node: n.clone(), stale: true, cover: None });
@@ -237,6 +241,9 @@ impl Library {
                 if let Some(n) = st.nodes.get_mut(&k) {
                     n.stale = true;
                 }
+            }
+            if old.hidden != st.choices.hidden {
+                hide(&mut st, &old.hidden);
             }
             self.rebuild(&mut st);
             st.shown_unsaved = true;
@@ -358,6 +365,8 @@ impl Library {
             node: Node,
             kids: Vec<Node>,
             items: Vec<Item>,
+            #[serde(skip_serializing_if = "Vec::is_empty")]
+            hidden: Vec<Item>,
         }
         let own = if key == kinds::key(&self.root) {
             // nobody looks through the whole archive as one album: its numbers are not shown and take long to count
@@ -367,7 +376,8 @@ impl Library {
         } else {
             node(&mut st, path)
         };
-        let page = Page { node: own, kids, items: st.tree.direct(&key) };
+        let direct = st.tree.direct(&key);
+        let page = Page { node: own, kids, items: direct.items, hidden: direct.hidden };
         Ok(Some(json(&page)))
     }
 
@@ -386,15 +396,17 @@ impl Library {
         self.load(&mut st);
         let key = kinds::key(path);
         let album = st.tree.album(&key);
-        if !st.tree.dirs.contains_key(&key) || (!fresh && !album.complete && album.items.is_empty()) {
+        if !st.tree.dirs.contains_key(&key) || (!fresh && !album.complete && album.items.is_empty() && album.hidden.is_empty()) {
             return Ok(None);
         }
         #[derive(Serialize)]
         struct Page {
             node: Node,
             items: Vec<Item>,
+            #[serde(skip_serializing_if = "Vec::is_empty")]
+            hidden: Vec<Item>,
         }
-        Ok(Some(json(&Page { node: node(&mut st, path), items: album.items })))
+        Ok(Some(json(&Page { node: node(&mut st, path), items: album.items, hidden: album.hidden })))
     }
 
     pub fn search_json(&self, query: &str) -> String {
@@ -429,6 +441,103 @@ impl Library {
             hits: Vec<Node>,
         }
         json(&Hits { hits })
+    }
+
+    // ---- deleting ----
+
+    /// Deletes files and what the camera or an editor has put beside them. `what` is JSON, `[{"p":path,"s":size,"m":mtime}]`
+    /// as [Self::album_json] gave them. Answers with one word for each: `ok` (also when it was gone already), `changed`
+    /// (another file stands there now), `kept` (see [Self::deletable]), `early` (no walk has seen the whole archive yet, so
+    /// nobody knows what the Final Cut libraries need), or the code of an error. Folders are never deleted.
+    pub fn remove(&self, what: &str) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Doomed {
+            p: String,
+            s: u64,
+            m: i64,
+        }
+        let files: Vec<Doomed> = serde_json::from_str(what).map_err(|e| FsError::Bad(format!("files: {e}")))?;
+        let used = {
+            let mut st = lock(&self.state);
+            self.load(&mut st);
+            (st.shown.scanned > 0).then(|| used_by_libraries(&st.tree))
+        };
+        let Some(used) = used else { return Ok(json(&vec!["early"; files.len()])) };
+        let _person = self.person();
+        let mut w = Walk::new(true);
+        let mut answers = vec!["kept"; files.len()];
+        let mut folders: Vec<(&str, Vec<usize>)> = Vec::new();
+        for (i, f) in files.iter().enumerate().filter(|(_, f)| self.deletable(&f.p, &used)) {
+            let dir = fs::parent(&f.p);
+            match folders.iter_mut().find(|(d, _)| *d == dir) {
+                Some((_, all)) => all.push(i),
+                None => folders.push((dir, vec![i])),
+            }
+        }
+        let mut away: Option<FsError> = None;
+        for (dir, all) in folders {
+            let mut gone: Vec<&str> = Vec::new();
+            for i in all {
+                if let Some(e) = &away {
+                    answers[i] = e.code();
+                    continue;
+                }
+                let f = &files[i];
+                // looked at right before: what the user saw may be long ago
+                let done = self.ask(&w, |f_s| f_s.stat(&f.p)).and_then(|now| {
+                    if now.dir || (now.size, now.mtime) != (f.s, f.m) {
+                        return Ok(false);
+                    }
+                    self.ask(&w, |f_s| f_s.remove(&f.p)).map(|_| true)
+                });
+                answers[i] = match done {
+                    Ok(true) => {
+                        gone.push(fs::name(&f.p));
+                        "ok"
+                    }
+                    Ok(false) => "changed",
+                    // somebody was faster, or the connection broke after the NAS had done it
+                    Err(FsError::NotFound) => {
+                        gone.push(fs::name(&f.p));
+                        "ok"
+                    }
+                    Err(e) => {
+                        let code = e.code();
+                        if !local(&e) {
+                            away = Some(e);
+                        }
+                        code
+                    }
+                };
+            }
+            if gone.is_empty() || away.is_some() {
+                continue;
+            }
+            for name in self.ask(&w, |f| f.list(dir)).map(|left| companions(&left, &gone)).unwrap_or_default() {
+                // nothing to tell the user about: such a file is not shown anywhere
+                let _ = self.ask(&w, |f| f.remove(&fs::join(dir, &name)));
+            }
+            if let Err(e) = self.list(&mut w, dir, None) {
+                away = Some(e).filter(|e| !local(e));
+            }
+        }
+        self.publish_and_save();
+        Ok(json(&answers))
+    }
+
+    /// Only a photo or a video of the main share that lies in an ordinary folder: a Final Cut project would lose what is
+    /// taken out of its library, or what its library leads to, and a DVD would not play without one of its parts.
+    fn deletable(&self, path: &str, used: &Used) -> bool {
+        let name = fs::name(path);
+        path.strip_prefix(&self.root).is_some_and(|rest| rest.starts_with('/'))
+            && !path.split('/').any(|s| s == "." || s == "..")
+            && !path.contains('\\')
+            && kinds::kind(name).is_some()
+            && kinds::vob(name).is_none()
+            && !path.split('/').any(scan::is_dvd_dir)
+            && scan::place(path) == Place::Folder
+            && !used.paths.contains(&kinds::key(path))
+            && !used.names.contains(&kinds::key(name))
     }
 
     // ---- the network ----
@@ -993,6 +1102,11 @@ fn dressed(st: &mut State, key: &str) -> Node {
     let State { nodes, choices, tree, .. } = st;
     let Some(known) = nodes.get_mut(key) else { return Node::default() };
     let mut node = known.node.clone();
+    // a folder that is not looked through to the end keeps its old pictures
+    if !tree.hidden.is_empty() {
+        node.f.retain(|f| !tree.hidden.contains(&f.p));
+        node.o.retain(|f| !tree.hidden.contains(&f.p));
+    }
     let Some(cover) = choices.cover(key).filter(|c| node.f.first().is_none_or(|f| f.p != **c)) else { return node };
     if known.cover.as_ref().is_none_or(|c| c.0 != *cover) {
         let item = node.f.iter().find(|f| f.p == *cover).cloned();
@@ -1011,16 +1125,74 @@ fn dressed(st: &mut State, key: &str) -> Node {
 /// listed yet does.
 fn worth_opening(tree: &Tree, parent: &str, name: &str) -> bool {
     let key = fs::join(parent, &kinds::key(name));
+    let seen = |path: &str| !tree.hidden.contains(path);
     !tree.dirs.contains_key(&key)
         || tree.below(&key).any(|(k, d)| {
             d.recs.iter().any(|r| match &r.link {
                 _ if r.dir => !tree.dirs.contains_key(&fs::join(k, &kinds::key(&r.name))),
                 // a link is worth something while it is not read, or when it has led to a file; an empty target means
                 // that it is not a link but a small picture
-                Some(l) => l.found.is_some() || l.target.as_ref().is_none_or(|t| t.is_empty()),
-                None => kinds::kind(&r.name).is_some(),
+                Some(l) => l.found.as_ref().is_some_and(|f| seen(&f.path)) || (l.found.is_none() && l.target.as_ref().is_none_or(|t| t.is_empty())),
+                None => kinds::kind(&r.name).is_some() && (tree.hidden.is_empty() || seen(&fs::join(&d.path, &r.name))),
             })
         })
+}
+
+/// Files that Final Cut libraries lead to; of links that lead nowhere now, or were not read, only the names are known.
+struct Used {
+    paths: HashSet<String>,
+    names: HashSet<String>,
+}
+
+fn used_by_libraries(tree: &Tree) -> Used {
+    let mut used = Used { paths: HashSet::new(), names: HashSet::new() };
+    for d in tree.dirs.values().filter(|d| scan::place(&d.path) != Place::Folder) {
+        for (r, l) in d.recs.iter().filter_map(|r| Some((r, r.link.as_ref()?))) {
+            match (&l.found, l.target.as_deref()) {
+                (Some(f), _) => drop(used.paths.insert(kinds::key(&f.path))),
+                // not a link after all
+                (None, Some("")) => {}
+                (None, target) => {
+                    used.names.insert(kinds::key(&r.name));
+                    used.names.extend(target.map(|t| kinds::key(fs::name(t))));
+                }
+            }
+        }
+    }
+    used
+}
+
+/// Names of what is left alone in a folder after the files `gone`: light copies, small pictures and notes of editors that
+/// belong to no photo or video there any more. `IMG_1.xmp` and `IMG_1.CR2.xmp` are both in use.
+fn companions(left: &[Entry], gone: &[&str]) -> Vec<String> {
+    let stem = |n: &str| kinds::key(kinds::split_ext(n).0);
+    let gone: HashSet<String> = gone.iter().flat_map(|n| [stem(n), kinds::key(n)]).collect();
+    let there: HashSet<String> =
+        left.iter().filter(|e| !e.dir && kinds::kind(&e.name).is_some()).flat_map(|e| [stem(&e.name), kinds::key(&e.name)]).collect();
+    left.iter()
+        .filter(|e| !e.dir && !kinds::hidden(&e.name) && kinds::has_ext(&e.name, &["lrf", "thm", "xmp", "aae"]))
+        .filter(|e| gone.contains(&stem(&e.name)) && !there.contains(&stem(&e.name)))
+        .map(|e| e.name.clone())
+        .collect()
+}
+
+/// Other files are hidden now than `before`: whatever was counted above them is counted again.
+fn hide(st: &mut State, before: &BTreeSet<String>) {
+    let changed: HashSet<&String> = before.symmetric_difference(&st.choices.hidden).collect();
+    let mut above: HashSet<String> = changed.iter().map(|p| kinds::key(fs::parent(p))).collect();
+    // a library shows files that lie elsewhere
+    let leads = |d: &scan::Dir| d.recs.iter().any(|r| r.link.as_ref().and_then(|l| l.found.as_ref()).is_some_and(|f| changed.contains(&f.path)));
+    above.extend(st.tree.dirs.iter().filter(|(_, d)| leads(d)).map(|(k, _)| k.clone()));
+    for key in &above {
+        let mut up = key.as_str();
+        while !up.is_empty() {
+            if let Some(n) = st.nodes.get_mut(up) {
+                n.stale = true;
+            }
+            up = fs::parent(up);
+        }
+    }
+    st.tree.hidden = st.choices.hidden.iter().cloned().collect();
 }
 
 /// Title, date, counts and frames of an album.

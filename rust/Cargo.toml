@@ -3,7 +3,7 @@ name = "familycore"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Read-only NAS access, folder logic and preview cache of Torrento Family"
+description = "NAS access, folder logic and preview cache of Torrento Family"
 
 [lib]
 name = "familycore"

@@ -1,5 +1,5 @@
 //! The NAS over SMB 2/3. Three lanes with their own connections: listings, pictures (two of them) and the video being
-//! watched, so a request the NAS is slow to answer never holds up the others. Nothing here can write.
+//! watched, so a request the NAS is slow to answer never holds up the others. Nothing here writes; one call deletes a file.
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
@@ -161,6 +161,18 @@ impl Fs for SmbFs {
 
     fn open(&self, path: &str) -> Result<Box<dyn File>> {
         Ok(Box::new(self.open_ahead(path)?))
+    }
+
+    fn remove(&self, path: &str) -> Result<()> {
+        let (share, rest) = named(path)?;
+        if rest.is_empty() {
+            return Err(FsError::Bad("a share, not a file".into()));
+        }
+        let link = &self.link;
+        link.run(link.with(Lane::List, share, |mut on| async move {
+            // refuses folders; a link is deleted itself, not what it leads to
+            link.wait(on.tree.delete_file(&mut on.conn, rest)).await
+        }))
     }
 }
 

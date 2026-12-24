@@ -1,4 +1,4 @@
-//! The core of Torrento Family: reads a NAS (never writes to it), understands its folders and keeps previews on the box.
+//! The core of Torrento Family: reads a NAS, understands its folders and keeps previews on the box.
 pub mod cache;
 pub mod dirfs;
 pub mod fs;
