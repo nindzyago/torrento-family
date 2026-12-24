@@ -60,12 +60,18 @@ internal class BackStack(root: Screen) : Nav {
 
     /** Back from what was found by voice leads to where the search began, not to a microphone that listens again. */
     override fun open(screen: Screen) {
-        places = rest() + place(screen)
+        push(place(screen))
+    }
+
+    private fun push(place: Place) {
+        places = rest() + place
+        // a full picture is 8 MB; a screen deep below loads it again when it is back on top
+        places.drop(1).dropLast(2).forEach { (it.state as? CinemaState)?.scene = Scene(null) }
     }
 
     /** The microphone button of the system: [query] is what it has heard, null when it only asks us to listen. */
     fun search(query: String?) {
-        places = rest() + place(Screen.Voice, query)
+        push(place(Screen.Voice, query))
     }
 
     override fun back() {

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,9 @@ internal fun BoxScope.HeartNote(hearts: Hearts) {
     AnimatedVisibility(now != null, Modifier.align(Alignment.Center), enter = fadeIn(tween(100)) + scaleIn(tween(180), 0.7f), exit = fadeOut(tween(250))) {
         val note = last ?: return@AnimatedVisibility
         Column(
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite }.background(Color(0xE60B0C10), RoundedCornerShape(24.dp)).padding(horizontal = 32.dp, vertical = 22.dp),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                // lighter than the screens under it, which are nearly black
+                .background(Color(0xF2262A36), RoundedCornerShape(24.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).padding(horizontal = 32.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             TvIcon(if (note.on) Icon.HeartFilled else Icon.Heart, Palette.Heart, 72.dp)

@@ -80,6 +80,14 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val at = rows.whereIs(state.key, state.index) { it.key }
     val row = rows.getOrNull(at)
     val failed = folder.failed
+    val empty = folder.page != null && rows.isEmpty()
+    // the highlight belongs to what is seen: a folder that comes in front of it later must not slip under it
+    LaunchedEffect(row?.key, state.key) {
+        if (row != null && rows.none { it.key == state.key }) {
+            state.index = at
+            state.key = row.key
+        }
+    }
 
     fun openRow(r: FolderRow, deeper: Boolean) = nav.open(
         when (r.kind) {
@@ -103,6 +111,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
             RemoteKey.Next -> go(here + VISIBLE - 1)
             RemoteKey.Previous -> go(here - VISIBLE + 1)
             RemoteKey.Ok -> when {
+                empty -> nav.back()
                 !failed -> if (row != null) openRow(row, deeper = false)
                 // the same password again would only bring the NAS closer to blocking the box
                 folder.error == "auth" -> nav.open(Screen.Setup)
@@ -137,11 +146,18 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     // the share has a name of its own, which says nothing here
     val title = if (path == ARCHIVE && row?.kind != FolderRow.Kind.Folder) stringResource(R.string.all_folders) else node?.title.orEmpty()
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
-    RemoteSurface(if (failed) stringResource(errorButton(folder.error)) else "$title, $about", @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
+    val label = when {
+        failed -> stringResource(errorButton(folder.error))
+        empty -> stringResource(R.string.album_empty)
+        else -> "$title, $about"
+    }
+    RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
         Box(Modifier.offset(ScreenGutter, 24.dp)) { Logo(32.dp) }
         connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp)) }
         if (failed) {
             Message(stringResource(R.string.folder_failed), errorHint(folder.error), stringResource(errorButton(folder.error)), true)
+        } else if (empty) {
+            Message(stringResource(R.string.album_empty), stringResource(R.string.album_empty_hint), stringResource(R.string.back), true)
         } else {
             Text(
                 trail(path),

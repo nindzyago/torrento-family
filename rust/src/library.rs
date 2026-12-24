@@ -356,7 +356,15 @@ impl Library {
             kids: Vec<Node>,
             items: Vec<Item>,
         }
-        let page = Page { node: node(&mut st, path), kids, items: st.tree.direct(&key) };
+        let own = if key == kinds::key(&self.root) {
+            // nobody looks through the whole archive as one album: its numbers are not shown and take long to count
+            let mut n = describe(&st.tree, path, &[]);
+            (n.ph, n.vi) = (-1, -1);
+            n
+        } else {
+            node(&mut st, path)
+        };
+        let page = Page { node: own, kids, items: st.tree.direct(&key) };
         Ok(Some(json(&page)))
     }
 
@@ -995,6 +1003,21 @@ fn dressed(st: &mut State, key: &str) -> Node {
     node
 }
 
+/// A folder with nothing to see anywhere below it is not shown, so it does not count as a folder inside. One that is not
+/// listed yet does.
+fn worth_opening(tree: &Tree, parent: &str, name: &str) -> bool {
+    let key = fs::join(parent, &kinds::key(name));
+    !tree.dirs.contains_key(&key)
+        || tree.below(&key).any(|(k, d)| {
+            d.recs.iter().any(|r| match &r.link {
+                _ if r.dir => !tree.dirs.contains_key(&fs::join(k, &kinds::key(&r.name))),
+                // a link is worth something while it is not read, or when it has led to a file
+                Some(l) => l.found.is_some() || l.target.is_none(),
+                None => kinds::kind(&r.name).is_some(),
+            })
+        })
+}
+
 /// Title, date, counts and frames of an album.
 fn describe(tree: &Tree, path: &str, items: &[Item]) -> Node {
     let name = fs::name(path);
@@ -1027,7 +1050,8 @@ fn describe(tree: &Tree, path: &str, items: &[Item]) -> Node {
         _ => None,
     };
     let folder = scan::place(path) == Place::Folder;
-    let kids = folder && tree.dirs.get(&kinds::key(path)).is_some_and(|d| d.dirs().any(|r| !scan::is_dvd_dir(&r.name)));
+    let key = kinds::key(path);
+    let kids = folder && tree.dirs.get(&key).is_some_and(|d| d.dirs().any(|r| !scan::is_dvd_dir(&r.name) && worth_opening(tree, &key, &r.name)));
     let videos = items.iter().filter(|i| i.video()).count();
     Node {
         p: path.to_string(),

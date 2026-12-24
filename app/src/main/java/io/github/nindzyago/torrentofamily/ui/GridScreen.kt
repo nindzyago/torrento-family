@@ -82,22 +82,37 @@ internal class GridState : ReturnTo {
     var button by mutableIntStateOf(-1)
     /** The highlighted one of the folders above the pictures, or -1; only favourites have them. */
     var folder by mutableIntStateOf(-1)
+    /** Its path: a heart given or taken inside it moves the others. */
+    private var folderKey by mutableStateOf<String?>(null)
+
+    /** Where the highlight is with the [folders] there are now. */
+    fun place(folders: List<Node>): GridPlace {
+        val at = if (folder < 0) -1 else folders.whereIs(folderKey, folder) { it.path }
+        return placeInGrid(button, at, folders.size, listing?.items?.size)
+    }
+
+    fun go(to: GridPlace, folders: List<Node>) {
+        button = to.button
+        folder = to.folder
+        folderKey = folders.getOrNull(to.folder)?.path
+    }
 
     /** Where the viewer was left while the list had not come yet. */
     private var wanted: String? = null
 
-    /** Puts a new list in the place of the old one; the picture under the highlight stays there. */
+    /** Puts a new list in the place of the old one; the picture under the highlight stays there, if the highlight is on one. */
     suspend fun show(all: List<MediaItem>) {
         val fresh = withContext(Dispatchers.Default) { Listing.of(all) }
-        val key = wanted ?: listing?.items?.getOrNull(index)?.path
+        val key = wanted ?: if (button < 0 && folder < 0) listing?.items?.getOrNull(index)?.path else null
         wanted = null
         index = fresh.items.whereIs(key, index) { it.path }.coerceAtLeast(0)
         listing = fresh
     }
 
     override fun returned(item: MediaItem) {
+        // the viewer was started from a folder: the highlight stays on it
+        if (folder >= 0) return
         button = -1
-        folder = -1
         val items = listing?.items
         if (items == null) wanted = item.path else index = items.whereIs(item.path, index) { it.path }.coerceAtLeast(0)
     }
@@ -157,7 +172,7 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
     val connection = services.library.state.collectAsState().value.connection
     LaunchedEffect(items) { state.show(items) }
     LaunchedEffect(Unit) {
-        if (state.listing == null && state.button < 0 && folders.isNotEmpty()) state.folder = 0
+        if (state.listing == null && state.button < 0 && folders.isNotEmpty()) state.go(GridPlace(folder = 0), folders)
         // numbers and pictures of the folders as they are now; the first answer is the one kept on the box
         folders.forEach { f ->
             try {
@@ -190,11 +205,15 @@ private fun Pictures(
     val listing = state.listing
     val instead = trouble ?: nothing.takeIf { listing != null && listing.items.isEmpty() && folders.isEmpty() }
     // while the list is on its way the viewer can already be started: it waits for the same list
-    val place = placeInGrid(state.button, state.folder, folders.size, listing?.items?.size)
+    val place = state.place(folders)
     val button = place.button
     val hearts = LocalHearts.current
 
-    fun view(start: String?, play: Boolean, shuffle: Boolean = false) = nav.open(Screen.Viewer(source(), title, start, play, shuffle))
+    fun view(at: GridPlace, start: String?, play: Boolean, shuffle: Boolean = false) {
+        // a folder that is gone must not hold the highlight when the viewer comes back
+        state.go(at, folders)
+        nav.open(Screen.Viewer(source(), title, start, play, shuffle))
+    }
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
         if (key == RemoteKey.Back) {
@@ -206,29 +225,31 @@ private fun Pictures(
             return true
         }
         val items = state.listing?.items
-        val at = placeInGrid(state.button, state.folder, folders.size, items?.size)
-        fun go(to: GridPlace) {
-            state.button = to.button
-            state.folder = to.folder
-        }
+        val at = state.place(folders)
         when (key) {
             RemoteKey.Play, RemoteKey.PlayPause -> when {
                 repeat > 0 -> Unit
-                at.folder >= 0 -> nav.open(Screen.Viewer(ViewSource.Album(folders[at.folder].path), folders[at.folder].title, null, play = true))
-                else -> view(if (at.button >= 0) null else items?.getOrNull(state.index)?.path, play = true)
+                at.folder >= 0 -> {
+                    state.go(at, folders)
+                    nav.open(Screen.Viewer(ViewSource.Album(folders[at.folder].path), folders[at.folder].title, null, play = true))
+                }
+                else -> view(at, if (at.button >= 0) null else items?.getOrNull(state.index)?.path, play = true)
             }
             RemoteKey.Ok -> when {
-                at.folder >= 0 -> nav.open(screenOf(folders[at.folder]))
-                at.button >= 0 -> view(null, play = true, shuffle = at.button == 1)
-                else -> view(items?.getOrNull(state.index)?.path, play = false)
+                at.folder >= 0 -> {
+                    state.go(at, folders)
+                    nav.open(screenOf(folders[at.folder]))
+                }
+                at.button >= 0 -> view(at, null, play = true, shuffle = at.button == 1)
+                else -> view(at, items?.getOrNull(state.index)?.path, play = false)
             }
             RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down, RemoteKey.Next, RemoteKey.Previous ->
                 if (at.button >= 0 || at.folder >= 0) {
-                    go(moveAboveGrid(at, key, repeat, folders.size, items?.size ?: 0))
+                    state.go(moveAboveGrid(at, key, repeat, folders.size, items?.size ?: 0), folders)
                 } else {
                     val to = moveInGrid(state.index, items?.size ?: 0, key, repeat)
                     if (to != TO_BUTTONS) state.index = to
-                    else go(if (folders.isEmpty()) GridPlace(button = 0) else GridPlace(folder = 0))
+                    else state.go(if (folders.isEmpty()) GridPlace(button = 0) else GridPlace(folder = 0), folders)
                 }
             else -> return false
         }
@@ -237,7 +258,7 @@ private fun Pictures(
 
     fun onHold(): Boolean {
         val items = state.listing?.items ?: return false
-        val at = placeInGrid(state.button, state.folder, folders.size, items.size)
+        val at = state.place(folders)
         return when {
             instead != null || at.button >= 0 -> false
             at.folder >= 0 -> hearts.toggle(folders[at.folder])
