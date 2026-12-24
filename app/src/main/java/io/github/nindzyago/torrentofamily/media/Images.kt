@@ -100,9 +100,11 @@ class Images(context: Context, private val library: Library, private val scope: 
         tiles.get(tileKey(item))?.let { return it }
         waiting(1, 0)
         try {
-            return tile(item, ahead = false)
-        } finally {
-            waiting(0, 1)
+            return tile(item, ahead = false).also { waiting(0, 1) }
+        } catch (e: Throwable) {
+            // leafed past: nobody waits for it any more
+            waiting(-1, 0)
+            throw e
         }
     }
 
