@@ -83,6 +83,28 @@ class ShowTest {
     }
 
     @Test
+    fun `the highlight stays on a video when the row of videos appears or goes`() = runBlocking {
+        val state = GridState()
+        state.rules(Split.Shelves, Show.All)
+        state.show(listOf(video(1), video(2), video(3)))
+        state.index = 2
+        state.show(mixed)
+        assertEquals(video(3), state.lit(state.place(emptyList())))
+        state.show(listOf(video(0), video(1), video(2), video(3)))
+        assertEquals(video(3), state.lit(state.place(emptyList())))
+        assertTrue(state.place(emptyList()).onPicture)
+    }
+
+    @Test
+    fun `the switch of the app leaves the film or goes to the next one that has something`() {
+        val films = listOf(Node("/a", "a", photos = 1, videos = 1), Node("/b", "b", photos = 5, videos = 0), Node("/c", "c", photos = 0, videos = 2), Node("/d", "d", photos = 3, videos = 0))
+        assertEquals("/a", films.near("/a", Show.Videos))
+        assertEquals("/c", films.near("/b", Show.Videos))
+        assertEquals("none after it", "/c", films.near("/d", Show.Videos))
+        assertEquals("all folders", null, films.near(null, Show.Videos))
+    }
+
+    @Test
     fun `the choice survives writing and reading`() {
         for (split in Split.entries) assertEquals(split, Settings.read(Settings.write(UserChoices(split = split))).split)
         assertEquals("settings of an older version", Split.Tiles, Settings.read("{}").split)

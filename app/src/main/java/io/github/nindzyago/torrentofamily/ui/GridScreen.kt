@@ -180,6 +180,15 @@ internal class GridState(show: Show = Show.All) : ReturnTo {
         listing = fresh
         index = pictures.orEmpty().whereIs(picture, index) { it.path }.coerceAtLeast(0)
         video = shelf.whereIs(clip, video) { it.path }.coerceAtLeast(0)
+        // the row of videos has just appeared or gone: the highlight stays on the same video
+        val inShelf = if (picture == null) -1 else shelf.indexOfFirst { it.path == picture }
+        if (inShelf >= 0) {
+            video = inShelf
+            above = GridPlace(video = inShelf)
+        } else if (above.video >= 0 && shelf.isEmpty()) {
+            index = pictures.orEmpty().whereIs(clip, index) { it.path }.coerceAtLeast(0)
+            above = GridPlace()
+        }
         if (back != null) returned(back)
     }
 
@@ -255,10 +264,10 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
     val folders by services.favorites.folders.collectAsState()
     val connection = services.library.state.collectAsState().value.connection
     val show = LocalShow.current
-    val seen = remember(folders, show) { folders.map { it.only(show) } }
+    val seen = remember(folders, show) { folders.only(show) }
     LaunchedEffect(items) { state.show(items) }
     LaunchedEffect(Unit) {
-        if (state.listing == null && folders.isNotEmpty()) state.go(GridPlace(folder = 0), folders)
+        if (state.listing == null && seen.isNotEmpty()) state.go(GridPlace(folder = 0), seen)
         // numbers and pictures of the folders as they are now; the first answer is the one kept on the box
         folders.forEach { f ->
             try {
@@ -269,7 +278,7 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
         }
     }
     val nothing = Trouble(stringResource(R.string.favorites_empty), stringResource(R.string.favorites_empty_hint), stringResource(R.string.back), nav::back)
-    Pictures(stringResource(R.string.header_favorites), connection, state, { ViewSource.Favorites }, null, nothing, nav, seen)
+    Pictures(stringResource(R.string.header_favorites), connection, state, { ViewSource.Favorites }, null, nothing, nav, seen, hiddenFolders = seen.size < folders.size)
 }
 
 /** Shown instead of the grid; [button] is the only thing to press. */
@@ -285,6 +294,8 @@ private fun Pictures(
     nothing: Trouble,
     nav: Nav,
     folders: List<Node> = emptyList(),
+    /** there are more folders, without anything of the kind the whole app shows now */
+    hiddenFolders: Boolean = false,
 ) {
     val everywhere = LocalShow.current
     state.rules(LocalSplit.current, everywhere)
@@ -296,7 +307,7 @@ private fun Pictures(
     ) { settings.show(Show.All) }
     val instead = trouble ?: when {
         listing == null || folders.isNotEmpty() || state.pictures?.isNotEmpty() == true || state.shelf.isNotEmpty() -> null
-        listing.items.isEmpty() -> nothing
+        listing.items.isEmpty() && !hiddenFolders -> nothing
         else -> hidden
     }
     // while the list is on its way the viewer can already be started: it waits for the same list
@@ -321,6 +332,8 @@ private fun Pictures(
         val at = state.place(folders)
         val lit = state.lit(at)
         val mode = state.mode
+        // only folders and the switch are on the screen: there is nothing to play
+        val none = state.pictures?.isEmpty() == true && state.shelf.isEmpty()
         // on two shelves the viewer goes through the one it was started from
         val show = if (!mode.shelves || lit == null) mode.show else if (lit.isVideo) Show.Videos else Show.Photos
         when (key) {
@@ -330,6 +343,7 @@ private fun Pictures(
                     state.go(at, folders)
                     nav.open(Screen.Viewer(ViewSource.Album(folders[at.folder].path), folders[at.folder].title, null, play = true, show = everywhere))
                 }
+                none -> Unit
                 else -> view(at, lit, show, play = true)
             }
             RemoteKey.Ok -> when {
@@ -342,6 +356,7 @@ private fun Pictures(
                     val chosen = Show.entries[at.button - SWITCH]
                     if (state.pick(chosen)) settings.show(chosen)
                 }
+                none -> Unit
                 at.button >= 0 -> view(at, null, show, play = true, shuffle = at.button == SHUFFLE)
                 else -> view(at, lit, show, play = false)
             }
@@ -410,7 +425,8 @@ private fun BoxScope.Heading(title: String, connection: Connection, state: GridS
             val counts = if (listing == null) stringResource(R.string.opening)
             else countsText(if (show == Show.Videos) 0 else listing.photos, if (show == Show.Photos) 0 else listing.videos)
             Text(
-                listOfNotNull(counts, position).joinToString(", "),
+                // beside the switch there is no room for both
+                if (switch && position != null) position else listOfNotNull(counts, position).joinToString(", "),
                 fontSize = 16.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = below.width(if (switch) 330.dp else 520.dp),
             )
         }
@@ -483,15 +499,15 @@ private fun Tiles(pictures: List<MediaItem>, videos: List<MediaItem>, state: Gri
     }
     // when the highlight rests, the next screens are fetched, so that going on down shows pictures and not empty places
     val images = LocalServices.current.images
-    LaunchedEffect(top, pictures) {
+    LaunchedEffect(top, pictures, state.video, videos) {
         delay(400)
-        val from = (top - heads.count).coerceAtLeast(0) + GRID_PAGE * GRID_COLUMNS
-        images.prefetch(pictures.subList(from.coerceAtMost(pictures.size), (from + 3 * GRID_PAGE * GRID_COLUMNS).coerceAtMost(pictures.size)))
-    }
-    LaunchedEffect(state.video, videos) {
-        delay(400)
-        val from = (state.video + 1).coerceAtMost(videos.size)
-        images.prefetch(videos.subList(from, (from + 2 * SHELF_TILES).coerceAtMost(videos.size)))
+        val clip = (state.video + 1).coerceAtMost(videos.size)
+        val from = ((top - heads.count).coerceAtLeast(0) + GRID_PAGE * GRID_COLUMNS).coerceAtMost(pictures.size)
+        // in one call: a new one gives up what the last one has not fetched yet
+        images.prefetch(
+            videos.subList(clip, (clip + 2 * SHELF_TILES).coerceAtMost(videos.size)) +
+                pictures.subList(from, (from + 3 * GRID_PAGE * GRID_COLUMNS).coerceAtMost(pictures.size)),
+        )
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_COLUMNS),

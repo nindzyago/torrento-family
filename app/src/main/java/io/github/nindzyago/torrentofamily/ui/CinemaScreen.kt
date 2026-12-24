@@ -124,7 +124,7 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     if (pages.isEmpty()) return NoFilms(state, library, nav, if (library.films.isEmpty() && library.sections.isEmpty()) Show.All else show)
     val whole = { node: Node -> library.films.firstOrNull { it.path == node.path } ?: library.sections.firstOrNull { it.path == node.path } ?: node }
     val pills = if (switch) SwitchAt + Show.entries.size else SwitchAt
-    Films(state, library.connection, sections, pages, nav, pills, whole) { Header(it, library.connection, if (switch) show else null) }
+    Films(state, library.connection, sections, pages, nav, pills, whole, near = { key, kind -> library.films.near(key, kind) }) { Header(it, library.connection, if (switch) show else null) }
 }
 
 /** A folder in the same way: each folder in it fills the screen, up and down lead to its neighbours. */
@@ -188,6 +188,8 @@ private fun Films(
     nav: Nav,
     pills: Int,
     whole: (Node) -> Node,
+    /** the film to go to when the switch of the whole app is moved, see [near] in Moves.kt */
+    near: (String?, Show) -> String? = { _, _ -> null },
     header: @Composable BoxScope.(Int) -> Unit,
 ) {
     val at = pages.whereIs(state.spot.key, state.spot.page) { it.key }
@@ -236,7 +238,7 @@ private fun Films(
         val chosen = Show.entries.getOrNull(s.header - SwitchAt)
         if (chosen == null) return nav.open(HeaderPill.entries[s.header].screen)
         state.guest = null
-        state.spot = s.copy(frame = 0)
+        state.spot = s.copy(frame = 0, key = near(s.key, chosen) ?: s.key)
         settings.show(chosen)
     }
 

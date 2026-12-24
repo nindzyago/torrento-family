@@ -2,6 +2,7 @@ package io.github.nindzyago.torrentofamily.ui
 
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
+import io.github.nindzyago.torrentofamily.data.Show
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 
 /*
@@ -9,6 +10,13 @@ import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
  * and move the highlight themselves. Compose picks the nearest thing on the screen, which is often the wrong one, and
  * loses the focus together with a tile that a new list has removed.
  */
+
+/** The film to stand on when only [show] is left: the same one if it stays, else the next one after it, else one before. */
+internal fun List<Node>.near(path: String?, show: Show): String? {
+    val at = indexOfFirst { it.path == path }
+    if (at < 0) return null
+    return ((at..lastIndex) + (at - 1 downTo 0)).firstOrNull { this[it].has(show) }?.let { this[it].path }
+}
 
 /** Where the thing with the key [key] is now; when it is gone, whatever took its place. -1 only for an empty list. */
 internal fun <T> List<T>.whereIs(key: String?, was: Int, keyOf: (T) -> String): Int {

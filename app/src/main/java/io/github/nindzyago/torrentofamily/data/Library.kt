@@ -299,7 +299,11 @@ class Library(context: Context, private val settings: Settings, private val scop
             tries = 0
             while (trouble.tryReceive().isSuccess) Unit
             if (now() >= walkAt) {
-                broken = if (!due(core) || walk(core)) 0 else broken + 1
+                broken = if (!due(core)) {
+                    // the check has read the listings again, and may know more about the films than the saved list
+                    publish(core)
+                    0
+                } else if (walk(core)) 0 else broken + 1
                 // later and later: a walk that always breaks off must not turn into a fast loop
                 if (broken > 0) walkAt = now() + RETRY_MS[(broken - 1).coerceAtMost(RETRY_MS.lastIndex)]
             }
