@@ -1011,8 +1011,9 @@ fn worth_opening(tree: &Tree, parent: &str, name: &str) -> bool {
         || tree.below(&key).any(|(k, d)| {
             d.recs.iter().any(|r| match &r.link {
                 _ if r.dir => !tree.dirs.contains_key(&fs::join(k, &kinds::key(&r.name))),
-                // a link is worth something while it is not read, or when it has led to a file
-                Some(l) => l.found.is_some() || l.target.is_none(),
+                // a link is worth something while it is not read, or when it has led to a file; an empty target means
+                // that it is not a link but a small picture
+                Some(l) => l.found.is_some() || l.target.as_ref().is_none_or(|t| t.is_empty()),
                 None => kinds::kind(&r.name).is_some(),
             })
         })

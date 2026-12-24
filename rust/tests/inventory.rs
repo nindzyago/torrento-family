@@ -208,13 +208,17 @@ fn a_folder_with_nothing_to_see_is_not_a_folder_inside() {
         ("/Media/Поездки/Куба/Camera/IMG_1.jpg", 9),
         ("/Media/Поездки/Куба/Camera/thumbnails/index.dat", 9),
         ("/Media/Поездки/Куба/Raw/2023/a.txt", 9),
+        ("/Media/Поездки/Мини/IMG_3.jpg", 9),
         ("/Media/Поездки/Куба/Raw/2023/b/IMG_2.jpg", 9),
     ]);
+    // as long as a link, but it leads nowhere: shown as a picture
+    m.link("/Media/Поездки/Мини/ещё/IMG_4.jpg", "beside.jpg");
     let l = library(&m, None);
     l.refresh(&|_, _| {}).unwrap();
     let kids = |p: &str| page(l.folder_json(p, false)).unwrap()["node"]["kids"].as_bool().unwrap_or(false);
     assert!(!kids("/Media/Поездки/Куба/Camera"), "only a folder without pictures");
     assert!(kids("/Media/Поездки/Куба"));
+    assert!(kids("/Media/Поездки/Мини"));
     assert!(kids("/Media/Поездки/Куба/Raw"), "the pictures are two folders deeper");
     let root = page(l.folder_json("/Media", false)).unwrap();
     assert_eq!((root["node"]["ph"].as_i64(), names(&root["kids"])), (Some(-1), vec!["Поездки"]));
