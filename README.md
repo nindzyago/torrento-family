@@ -15,42 +15,78 @@ boxes with 2 GB of memory.
   Final Cut libraries open as albums of their original clips.
 - **Viewer** for photos (JPEG, HEIC, PNG, WebP, CR2 previews) and videos of phones, cameras, drones
   and camcorders, through the hardware decoders of the box.
-- **Favourites**: hold OK on a photo, a video or a folder. A **photo frame** (also as a screensaver) and **voice search** by the name of a trip.
-- **Read-only.** The app never changes, moves or deletes anything on the NAS: the part that talks to
-  it has no code for writing. Favourites, covers and small pictures are kept on the box.
+- **Favourites**: hold OK on a photo, a video or a folder. They say where a picture is from and open its folder.
+- **Clean-up**: give hearts to the best of a folder and hide the rest. Hidden files can be brought back, or deleted
+  in a separate step.
+- **Recent** folders, a **photo frame** (also as a screensaver) and **voice search** by the name of a trip.
+- **Careful with the archive.** The app does not write, move or rename anything on the NAS. The one thing it can do is
+  delete files that you have hidden yourself, after a question. Favourites, covers and small pictures are kept on the box.
 
-Not there yet: hidden folders and a PIN, a timeline and a map, DV, ProRes and DivX 3 videos.
+Not there yet: a PIN, a timeline and a map, DV, ProRes and DivX 3 videos.
 
-## Requirements
+![A trip fills the screen](docs/screenshots/cinema.jpg)
 
-- An Android TV / Google TV device, Android 9 (API 28) or newer, 32 or 64-bit ARM.
-- A NAS or a computer that shares folders over SMB 2 or 3. An account that may only read is enough,
-  and a good idea.
+## Install on your TV
 
-At the first start the app looks for a NAS in the home network and asks for the name and the
-password. The password is stored encrypted on the box and goes nowhere but to the NAS.
+You need an Android TV / Google TV device with Android 9 or newer (32 or 64-bit ARM), and a NAS or a computer that
+shares folders over SMB 2 or 3.
 
-## Build
+1. On the TV open Google Play (the Amazon Appstore on Fire TV) and install **Downloader** by AFTVnews.
+2. In Downloader enter this address and press **Go**:
 
-GitHub Actions builds a debug APK for every push ([build.yml](.github/workflows/build.yml)): open the
-run and take the artifact `torrento-family-debug`. To build it yourself you need JDK 17, the Android
-SDK (platform 37.2) with the NDK 29.0.14206865, and Rust with two more targets:
+   ```
+   https://github.com/nindzyago/torrento-family/releases/latest/download/torrento-family.apk
+   ```
 
-```bash
-rustup target add armv7-linux-androideabi aarch64-linux-android
-rust/build-android.sh          # the core, goes to app/src/main/jniLibs
-./gradlew testDebugUnitTest assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+3. If Android asks whether Downloader may install apps, allow it in the settings it offers, go back and press
+   **Install**.
+4. Open Torrento Family. It looks for a NAS in the home network by itself; choose yours, or enter its address.
+5. Enter the name and the password of a user of the NAS. The password is stored encrypted on the box and goes nowhere
+   but to the NAS.
 
-Without a NAS, a debug build can show a folder of the box itself
-(folders in it are sections, folders in a section are trips):
+With a computer at hand, `adb install torrento-family.apk` does the same.
+To update, install the new version over the old one: the login, favourites and settings stay.
 
-```bash
-D=/sdcard/Android/data/io.github.nindzyago.torrentofamily/files/demo
-adb push demo-archive/. $D/
-adb shell am start -n io.github.nindzyago.torrentofamily/.MainActivity --es demo $D
-```
+### A user for the TV
+
+It is a good idea to make a separate user on the NAS and let it see only the folders with photos and videos.
+On a Synology: **Control Panel → User & Group → Create**, then choose the shared folders.
+
+- **Read only** is enough for everything, including hiding files.
+- **Read/Write** is needed only if you want to delete hidden files from the TV. Turn on the recycle bin of the shared
+  folder first (**Control Panel → Shared Folder → Edit**), and have a second copy of the archive.
+
+## Cleaning up a folder
+
+1. Open a folder and hold **OK** on the pictures you like: they get a heart.
+2. A button **Clean-up** appears at the top. It shows what stays and what goes; **OK** on a picture changes its side.
+3. Press **Hide**. The rest is no longer seen anywhere in the app. The files are still on the NAS.
+4. The button **Hidden** in the folder, or **Settings → Clean-up**, shows what is hidden. Hold **OK** to bring one
+   picture back, or bring all back.
+5. **Delete all** there removes the hidden files from the NAS for good, after a question. Files that Final Cut projects
+   or DVD folders need are left alone.
+
+In **Settings → Clean-up** you can choose between two looks (one grid with marks, or two halves) and between hiding and
+deleting at once.
+
+![Clean-up](docs/screenshots/cleanup.jpg)
+
+## Small pictures
+
+The app keeps small copies of pictures on the box, so that grids open quickly. 200 MB hold about 12 000 of them; when the
+room is used up the oldest ones go and are read from the NAS again when needed. **Settings → Storage** changes the size.
+
+## More screenshots
+
+| | |
+|---|---|
+| ![A folder](docs/screenshots/grid.jpg) | ![Favourites](docs/screenshots/favorites.jpg) |
+| ![Recent folders](docs/screenshots/recent.jpg) | ![Two halves](docs/screenshots/halves.jpg) |
+
+## Build, change, translate
+
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to build the app, what is where and how to send a change. What is new in
+each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it is made
 
