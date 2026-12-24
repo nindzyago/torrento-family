@@ -32,6 +32,8 @@ android {
             storePassword = System.getenv("RELEASE_STORE_PASSWORD")
             keyAlias = System.getenv("RELEASE_KEY_ALIAS")
             keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            // the key can be changed later without losing the data of the app
+            enableV3Signing = true
         }
     }
     val suffix = providers.gradleProperty("idSuffix").orNull?.ifEmpty { null } ?: ".debug"
