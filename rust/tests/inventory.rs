@@ -281,6 +281,38 @@ fn settings() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn a_source_without_trips() {
+    // a stick with folders of pictures
+    let fs = Mem::new(&[("/Media/Дача/a.jpg", 1), ("/Media/Коты/b.jpg", 2), ("/Media/c.jpg", 3)]);
+    let l = library(&fs, None);
+    l.refresh(QUIET).unwrap();
+    assert_eq!(short(&shown(&l)["films"]), ["Дача 1/0", "Коты 1/0"]);
+    l.configure(&serde_json::json!({ "cinema": { "/Media/Дача": false } }).to_string()).unwrap();
+    assert_eq!(short(&shown(&l)["films"]), ["Коты 1/0"]);
+    // one folder with nothing but pictures
+    let fs = Mem::new(&[("/Media/a.jpg", 1), ("/Media/b.mp4", 2)]);
+    let l = library(&fs, None);
+    l.refresh(QUIET).unwrap();
+    assert_eq!(short(&shown(&l)["films"]), ["Media 1/1"]);
+    assert_eq!(names(&page(l.album_json("/Media", true)).unwrap()["items"]), ["a.jpg", "b.mp4"]);
+}
+
+#[test]
+fn links_to_a_folder_of_a_share_and_to_another_source() {
+    let files = [("/Public/Фото/Поездки/Озеро 2024/a.jpg", 1), ("/Public/Фото/Поездки/Озеро 2024/b.jpg", 2)];
+    let fs = Mem::new(&files);
+    let events = "/Public/Фото/Поездки/Горы 2023.fcpbundle/День/Original Media";
+    fs.link(&format!("{events}/one.jpg"), "/Volumes/Public/Фото/Поездки/Озеро 2024/a.jpg");
+    fs.link(&format!("{events}/two.jpg"), "/Volumes/Other/Кино/c.jpg");
+    let l = Library::new(Arc::new(familycore::under::Under::new(fs.clone(), "Фото 2", "Public/Фото")), "Фото 2", None).inside("Public/Фото".split_once('/').unwrap().1);
+    l.refresh(QUIET).unwrap();
+    let album = page(l.album_json("/Фото 2/Поездки/Горы 2023.fcpbundle", false)).unwrap();
+    assert_eq!(album["items"][0]["p"], "/Фото 2/Поездки/Озеро 2024/a.jpg");
+    assert_eq!(l.needed(r#"["a.jpg","b.jpg","C.JPG","one.jpg"]"#).unwrap(), r#"["a.jpg","C.JPG"]"#);
+    assert_eq!(remove(&l, &[("/Фото 2/Поездки/Озеро 2024/a.jpg", 1), ("/Фото 2/Поездки/Озеро 2024/b.jpg", 2)]), ["kept", "ok"]);
+}
+
 fn hide(l: &Library, paths: &[&str]) {
     l.configure(&serde_json::json!({ "hidden": paths }).to_string()).unwrap();
 }

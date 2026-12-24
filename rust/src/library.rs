@@ -33,6 +33,9 @@ pub struct Node {
     pub d: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<i32>,
+    /// month of a film, 0 when it is not known: films of several sources are sorted together
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mo: u8,
     pub ph: i32,
     pub vi: i32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -44,6 +47,10 @@ pub struct Node {
     /// more of them for looking at photos or videos alone, see scan::more_frames
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub o: Vec<Item>,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl Node {
@@ -122,6 +129,8 @@ pub struct Library {
     fs: Arc<dyn Fs>,
     /// `/Media`
     root: String,
+    /// the folder of the share that `root` stands for, `photos/old/`; empty for a whole share
+    inside: String,
     dir: Option<PathBuf>,
     state: Mutex<State>,
     /// writing files, one at a time
@@ -210,6 +219,7 @@ impl Library {
         Library {
             fs,
             root,
+            inside: String::new(),
             dir,
             state: Mutex::new(state),
             disk: Mutex::new(()),
@@ -220,6 +230,12 @@ impl Library {
             people: Mutex::new(0),
             nobody: Condvar::new(),
         }
+    }
+
+    /// The archive is not a share but a `folder` in it: links to its files go through that folder.
+    pub fn inside(mut self, folder: &str) -> Library {
+        self.inside = folder.split('/').filter(|s| !s.is_empty()).map(|s| kinds::key(s) + "/").collect();
+        self
     }
 
     pub fn configure(&self, text: &str) -> Result<()> {
@@ -553,6 +569,21 @@ impl Library {
             && !used.names.contains(&kinds::key(name))
     }
 
+    /// Which of the file `names`, a JSON array, some Final Cut library here may need: it may lead to files of another
+    /// source, and there nobody knows about it.
+    pub fn needed(&self, names: &str) -> Result<String> {
+        let names: Vec<String> = serde_json::from_str(names).map_err(|e| FsError::Bad(format!("names: {e}")))?;
+        let mut st = lock(&self.state);
+        self.load(&mut st);
+        let used = used_by_libraries(&st.tree);
+        let by_path: HashSet<&str> = used.paths.iter().map(|p| fs::name(p)).collect();
+        let needed = |n: &&String| {
+            let key = kinds::key(n);
+            used.names.contains(&key) || by_path.contains(key.as_str())
+        };
+        Ok(json(&names.iter().filter(needed).collect::<Vec<_>>()))
+    }
+
     // ---- the network ----
 
     fn person(&self) -> Person<'_> {
@@ -730,7 +761,7 @@ impl Library {
             let place = match target.strip_prefix("/Volumes/").and_then(|t| t.split_once('/')) {
                 Some((share, rest)) if share != "." && share != ".." => {
                     let other = kinds::key(share) != kinds::key(fs::name(&self.root)) && self.other(w, &format!("/{share}"))?;
-                    if other { self.locate(w, &format!("/{share}/{rest}"))? } else { self.locate(w, &format!("{}/{rest}", self.root))? }
+                    if other { self.locate(w, &format!("/{share}/{rest}"))? } else { self.locate(w, &format!("{}/{}", self.root, self.below(rest)))? }
                 }
                 _ => None,
             };
@@ -746,6 +777,13 @@ impl Library {
             *by_name = (unit.to_string(), lock(&self.state).tree.by_name(unit));
         }
         Ok(by_name.1.get(&kinds::key(fs::name(&target))).cloned().flatten())
+    }
+
+    /// A path in the share as a path in the archive.
+    fn below<'a>(&self, path: &'a str) -> &'a str {
+        let steps = self.inside.matches('/').count();
+        let cut = if steps == 0 { None } else { path.match_indices('/').nth(steps - 1).map(|(i, _)| i + 1) };
+        cut.filter(|&i| kinds::key(&path[..i]) == self.inside).map_or(path, |i| &path[i..])
     }
 
     /// Finds a file by a path spelled by a Mac: letters in another case, `й` in two parts. When the file is a link
@@ -855,12 +893,21 @@ impl Library {
                 }
             }
         }
+        // a folder of somebody who does not sort by trips: all its folders are films, or it is one itself
+        if films.is_empty() && st.shown.scanned > 0 {
+            let chosen = |s: &String| st.choices.cinema.iter().any(|(k, v)| !v && kinds::key(k) == kinds::key(s));
+            let wanted: Vec<&String> = sections.iter().filter(|s| !chosen(s)).collect();
+            let mut all: Vec<Node> = wanted.into_iter().map(|s| node(st, s)).filter(|n| !n.empty()).collect();
+            if sections.is_empty() {
+                all.extend(Some(node(st, &self.root)).filter(|n| !n.empty()));
+            }
+            films = all;
+        }
         name_twins(&mut films);
-        films.sort_by_cached_key(|f| {
-            let name = fs::name(&f.p);
-            let month = names::month(name).or_else(|| f.d.as_deref().and_then(names::month)).unwrap_or(0);
-            (std::cmp::Reverse((f.y.unwrap_or(0), month)), Natural(kinds::key(&f.n)))
-        });
+        for f in &mut films {
+            f.mo = names::month(fs::name(&f.p)).or_else(|| f.d.as_deref().and_then(names::month)).unwrap_or(0) as u8;
+        }
+        films.sort_by_cached_key(|f| (std::cmp::Reverse((f.y.unwrap_or(0), f.mo)), Natural(kinds::key(&f.n))));
         let sections: Vec<Node> = sections.iter().map(|s| node(st, s)).filter(|n| !n.empty()).collect();
         let broken = st.tree.dirs.values().flat_map(|d| &d.recs).filter_map(|r| r.link.as_ref());
         let broken = broken.filter(|l| l.found.is_none() && l.target.as_ref().is_some_and(|t| !t.is_empty())).count();
@@ -1258,6 +1305,7 @@ fn describe(tree: &Tree, path: &str, items: &[Item]) -> Node {
     let videos = items.iter().filter(|i| i.video()).count();
     let frames = scan::frames(items, FRAMES);
     Node {
+        mo: 0,
         p: path.to_string(),
         n: names::title(name),
         d: subtitle.filter(|s| *s != spelled),

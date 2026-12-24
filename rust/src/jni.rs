@@ -13,6 +13,7 @@ use jni::{jni_sig, jni_str, Env, EnvUnowned, JValue};
 use serde::Deserialize;
 
 use crate::cache::Cache;
+use crate::under::Under;
 use crate::dirfs::DirFs;
 use crate::fs::{File, Fs, FsError};
 use crate::keyframe;
@@ -92,13 +93,23 @@ struct Config {
     #[serde(default)]
     dir: String,
     share: String,
+    /// the name it is shown under when that is not the name of the share
+    #[serde(default, rename = "as")]
+    shown: String,
     cache: Option<PathBuf>,
+    /// false when the small pictures are kept by a core of the kind "pictures"
+    #[serde(default = "yes")]
+    pictures: bool,
     #[serde(default = "cache_mb")]
     cache_mb: u64,
 }
 
 fn smb_port() -> u16 {
     445
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn cache_mb() -> u64 {
@@ -109,8 +120,12 @@ fn open(config: &str) -> Result<Core, FsError> {
     // only the place, not the text: it holds the password
     let c: Config = serde_json::from_str(config)
         .map_err(|e| FsError::Bad(format!("config, line {} column {}", e.line(), e.column())))?;
-    let source = format!("{}\n{}\n{}\n{}\n{}\n{}", c.kind, c.host, c.port, c.user, c.dir, c.share);
-    if let Some(cache) = &c.cache {
+    let mut source = format!("{}\n{}\n{}\n{}\n{}\n{}", c.kind, c.host, c.port, c.user, c.dir, c.share);
+    if !c.shown.is_empty() {
+        source = format!("{source}\n{}", c.shown);
+    }
+    // the small pictures of all sources together belong to nobody
+    if let Some(cache) = c.cache.as_ref().filter(|_| c.kind != "pictures") {
         claim(cache, &source);
     }
     let (fs, smb): (Arc<dyn Fs>, _) = match c.kind.as_str() {
@@ -120,11 +135,21 @@ fn open(config: &str) -> Result<Core, FsError> {
             (smb.clone(), Some(smb))
         }
         "dir" if !c.dir.is_empty() => (Arc::new(DirFs::new(c.dir, &c.share)), None),
+        "folder" if !c.dir.is_empty() => (Arc::new(DirFs::whole(c.dir, &c.share)), None),
+        "pictures" if c.cache.is_some() => (Arc::new(DirFs::whole("/nowhere", &c.share)), None),
         kind => return Err(FsError::Bad(format!("config: kind {kind:?} without an address"))),
     };
+    let (fs, share, inside) = match c.shown.is_empty() {
+        true => (fs, c.share.as_str(), ""),
+        false => {
+            let under: Arc<dyn Fs> = Arc::new(Under::new(fs, &c.shown, &c.share));
+            (under, c.shown.as_str(), c.share.trim_matches('/').split_once('/').map_or("", |s| s.1))
+        }
+    };
+    let library = c.cache.as_ref().filter(|_| c.kind != "pictures").map(|dir| dir.join(LIBRARY));
     Ok(Core {
-        library: Library::new(fs.clone(), &c.share, c.cache.as_ref().map(|dir| dir.join(LIBRARY))),
-        cache: c.cache.map(|dir| Cache::open(dir.join(PICTURES), c.cache_mb << 20)),
+        library: Library::new(fs.clone(), share, library).inside(inside),
+        cache: c.cache.filter(|_| c.pictures).map(|dir| Cache::open(dir.join(PICTURES), c.cache_mb << 20)),
         fs,
         smb,
     })
@@ -390,6 +415,19 @@ pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_a
     call(env, |env| {
         let json = find(&CORES, handle)?.library.album_json(&text(env, &path)?, fresh)?;
         some_text(env, json)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_needed<'l>(
+    env: EnvUnowned<'l>,
+    _: Class<'l>,
+    handle: jlong,
+    names: JString<'l>,
+) -> JString<'l> {
+    call(env, |env| {
+        let needed = find(&CORES, handle)?.library.needed(&text(env, &names)?)?;
+        Ok(env.new_string(needed)?)
     })
 }
 

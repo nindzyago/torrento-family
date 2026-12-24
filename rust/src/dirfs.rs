@@ -1,4 +1,4 @@
-//! A local folder posing as the NAS: for the demo mode of the app and for tests.
+//! A local folder: one on the box or on a stick, or one posing as the NAS for the demo mode of the app and for tests.
 use std::fs::{Metadata, OpenOptions};
 use std::io;
 use std::os::unix::fs::FileExt;
@@ -10,16 +10,23 @@ use crate::fs::{name, Entry, File, Fs, FsError, Lane, Result};
 pub struct DirFs {
     base: PathBuf,
     share: String,
+    /// `base` is the share itself, whatever lies in it
+    whole: bool,
 }
 
 impl DirFs {
     /// `/share/x` is `base/share/x` when there is such a folder; otherwise `base` itself is the share.
     pub fn new(base: impl Into<PathBuf>, share: &str) -> DirFs {
-        DirFs { base: base.into(), share: share.trim_matches('/').to_string() }
+        DirFs { base: base.into(), share: share.trim_matches('/').to_string(), whole: false }
+    }
+
+    /// `/share` is `base`, also when there is a folder `share` in it.
+    pub fn whole(base: impl Into<PathBuf>, share: &str) -> DirFs {
+        DirFs { whole: true, ..DirFs::new(base, share) }
     }
 
     fn nested(&self) -> bool {
-        self.base.join(&self.share).is_dir()
+        !self.whole && self.base.join(&self.share).is_dir()
     }
 
     fn local(&self, path: &str) -> Result<PathBuf> {
