@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun take(intent: Intent) {
         val demo = intent.getStringExtra("demo")
-        if (demo != null && (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || packageName.endsWith(".try"))) return openDemo(demo)
+        if (demo != null && (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || packageName != "io.github.nindzyago.torrentofamily")) return openDemo(demo)
         val query = intent.getStringExtra(SearchManager.QUERY)?.takeIf { it.isNotBlank() }
         if (query != null || intent.action in SEARCHES) search(query)
     }

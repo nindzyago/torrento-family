@@ -84,7 +84,6 @@ internal fun HiddenScreen(screen: Screen.HiddenGrid, state: HiddenState, nav: Na
         }
         state.asking && items.isNotEmpty() -> deletionQuestion(items.size, onDelete = {
             state.asking = false
-            state.answer = 0
             library.delete(items)
         }) { state.asking = false }
         else -> null
@@ -92,7 +91,9 @@ internal fun HiddenScreen(screen: Screen.HiddenGrid, state: HiddenState, nav: Na
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
         if (window != null) {
-            state.answer = window.press(key, repeat, state.answer)
+            val to = window.press(key, repeat, state.answer)
+            // the only button of the other window says nothing about the question that may come next
+            if (going == null) state.answer = to
             return true
         }
         when (key) {

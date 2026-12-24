@@ -447,8 +447,8 @@ impl Library {
 
     /// Deletes files and what the camera or an editor has put beside them. `what` is JSON, `[{"p":path,"s":size,"m":mtime}]`
     /// as [Self::album_json] gave them. Answers with one word for each: `ok` (also when it was gone already), `changed`
-    /// (another file stands there now), `kept` (see [Self::deletable]), `early` (no walk has seen the whole archive yet, so
-    /// nobody knows what the Final Cut libraries need), or the code of an error. Folders are never deleted.
+    /// (another file stands there now), `kept` (see [Self::deletable]), `early` (no walk has seen the whole archive and all
+    /// Final Cut libraries yet, so nobody knows what they need), or the code of an error. Folders are never deleted.
     pub fn remove(&self, what: &str) -> Result<String> {
         #[derive(Deserialize)]
         struct Doomed {
@@ -460,7 +460,7 @@ impl Library {
         let used = {
             let mut st = lock(&self.state);
             self.load(&mut st);
-            (st.shown.scanned > 0).then(|| used_by_libraries(&st.tree))
+            (st.shown.scanned > 0 && libraries_known(&st.tree)).then(|| used_by_libraries(&st.tree))
         };
         let Some(used) = used else { return Ok(json(&vec!["early"; files.len()])) };
         let _person = self.person();
@@ -488,7 +488,11 @@ impl Library {
                     if now.dir || (now.size, now.mtime) != (f.s, f.m) {
                         return Ok(false);
                     }
-                    self.ask(&w, |f_s| f_s.remove(&f.p)).map(|_| true)
+                    match self.ask(&w, |f_s| f_s.remove(&f.p)) {
+                        // somebody was faster, or the connection broke after the NAS had done it
+                        Err(FsError::NotFound) => Ok(true),
+                        r => r.map(|_| true),
+                    }
                 });
                 answers[i] = match done {
                     Ok(true) => {
@@ -496,11 +500,8 @@ impl Library {
                         "ok"
                     }
                     Ok(false) => "changed",
-                    // somebody was faster, or the connection broke after the NAS had done it
-                    Err(FsError::NotFound) => {
-                        gone.push(fs::name(&f.p));
-                        "ok"
-                    }
+                    // gone before this call, maybe only moved: what lies beside it is not touched
+                    Err(FsError::NotFound) => "ok",
                     Err(e) => {
                         let code = e.code();
                         if !local(&e) {
@@ -510,7 +511,19 @@ impl Library {
                     }
                 };
             }
-            if gone.is_empty() || away.is_some() {
+            // even when the NAS goes away now, these must not come up again
+            let key = kinds::key(dir);
+            self.change(&key, |t| {
+                let Some(d) = t.dirs.get_mut(&key) else { return false };
+                let before = d.recs.len();
+                d.recs.retain(|r| r.dir || !gone.contains(&r.name.as_str()));
+                d.recs.len() != before
+            });
+            if away.is_some() {
+                continue;
+            }
+            if gone.is_empty() {
+                let _ = self.list(&mut w, dir, None);
                 continue;
             }
             for name in self.ask(&w, |f| f.list(dir)).map(|left| companions(&left, &gone)).unwrap_or_default() {
@@ -953,7 +966,11 @@ impl Library {
             let unit = std::fs::read(&path).ok().and_then(|d| serde_json::from_slice::<SavedUnit<scan::Dir>>(&d).ok());
             match unit.filter(|u| u.version == VERSION && (u.unit == root || u.unit.starts_with(&format!("{root}/"))) && name == unit_file(&u.unit)) {
                 Some(u) => st.tree.dirs.extend(u.dirs.into_iter().map(|d| (kinds::key(&d.path), d))),
-                None => drop(std::fs::remove_file(&path)),
+                None => {
+                    // a part of the archive is not known any more: the next walk has to see all of it again
+                    st.shown.scanned = 0;
+                    drop(std::fs::remove_file(&path));
+                }
             }
         }
         // what is on the disk may be newer or older than the main screen
@@ -1162,15 +1179,24 @@ fn used_by_libraries(tree: &Tree) -> Used {
     used
 }
 
+/// False while a folder of some Final Cut library was never read: what it needs is not known then.
+fn libraries_known(tree: &Tree) -> bool {
+    tree.dirs.iter().all(|(k, d)| {
+        (d.listed > 0 || scan::place(&d.path) == Place::Folder)
+            && d.dirs().all(|r| scan::place(&fs::join(&d.path, &r.name)) == Place::Folder || tree.dirs.contains_key(&fs::join(k, &kinds::key(&r.name))))
+    })
+}
+
 /// Names of what is left alone in a folder after the files `gone`: light copies, small pictures and notes of editors that
-/// belong to no photo or video there any more. `IMG_1.xmp` and `IMG_1.CR2.xmp` are both in use.
+/// belong to no other file there, whether the app can show that file or not. `IMG_1.xmp` and `IMG_1.CR2.xmp` are both in use.
 fn companions(left: &[Entry], gone: &[&str]) -> Vec<String> {
     let stem = |n: &str| kinds::key(kinds::split_ext(n).0);
     let gone: HashSet<String> = gone.iter().flat_map(|n| [stem(n), kinds::key(n)]).collect();
-    let there: HashSet<String> =
-        left.iter().filter(|e| !e.dir && kinds::kind(&e.name).is_some()).flat_map(|e| [stem(&e.name), kinds::key(&e.name)]).collect();
-    left.iter()
-        .filter(|e| !e.dir && !kinds::hidden(&e.name) && kinds::has_ext(&e.name, &["lrf", "thm", "xmp", "aae"]))
+    let side = |e: &Entry| kinds::has_ext(&e.name, &["lrf", "thm", "xmp", "aae"]);
+    let files = || left.iter().filter(|e| !e.dir && !kinds::hidden(&e.name));
+    let there: HashSet<String> = files().filter(|e| !side(e)).flat_map(|e| [stem(&e.name), kinds::key(&e.name)]).collect();
+    files()
+        .filter(|e| side(e))
         .filter(|e| gone.contains(&stem(&e.name)) && !there.contains(&stem(&e.name)))
         .map(|e| e.name.clone())
         .collect()

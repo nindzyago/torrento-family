@@ -156,7 +156,7 @@
     <string name="loading_pictures">Загружаю %1$s из %2$s</string>
     <string name="clean">Уборка</string>
     <string name="clean_title">Уборка: %1$s</string>
-    <string name="clean_hint">OK: оставить или убрать · держать OK: открыть</string>
+    <string name="clean_hint">OK: другая сторона · держать: открыть</string>
     <string name="clean_all">Все %1$s</string>
     <string name="clean_keep">Останется %1$s</string>
     <string name="clean_drop">Уйдёт %1$s</string>
@@ -192,7 +192,7 @@
     <string name="delete">Удалить</string>
     <string name="delete_all">Удалить всё, %1$s</string>
     <string name="delete_title">Удалить с NAS %1$s?</string>
-    <string name="delete_text">Вернуть их из приложения будет нельзя. Если на NAS включена корзина, файлы попадут туда. То, что нужно проектам Final Cut, не удалится.</string>
+    <string name="delete_text">Вернуть их из приложения будет нельзя. Если на NAS включена корзина, файлы попадут туда. То, что нужно проектам Final Cut, не удалится. Заметки программ рядом с ними (.xmp, .aae) удалятся тоже.</string>
     <string name="deleting">Удаляю: %1$s из %2$s</string>
     <string name="deleting_hint">Можно закрыть этот экран, удаление продолжится.</string>
     <string name="deleted_count">Удалено файлов: %1$s</string>

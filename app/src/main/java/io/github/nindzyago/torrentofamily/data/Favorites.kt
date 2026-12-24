@@ -50,7 +50,7 @@ class Favorites(context: Context) {
         val old = shownFolders.value
         val next = old.map {
             if (it.path != now.path || now.total < 0) it
-            else it.copy(photos = now.photos, videos = now.videos, hasFolders = now.hasFolders, frames = now.frames.ifEmpty { it.frames }, more = now.more)
+            else it.copy(photos = now.photos, videos = now.videos, hasFolders = now.hasFolders, frames = if (now.total == 0) emptyList() else now.frames.ifEmpty { it.frames }, more = now.more)
         }
         if (next == old) return
         shownFolders.value = next

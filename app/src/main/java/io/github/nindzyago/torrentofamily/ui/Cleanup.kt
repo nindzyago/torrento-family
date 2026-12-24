@@ -12,9 +12,18 @@ import kotlinx.coroutines.flow.map
  * The rules of a clean-up as plain functions: what has a heart stays, the rest goes.
  */
 
-/** The pictures of a [place] as in Screen.Grid, with the hidden ones apart. */
+/** The pictures of a [place] as in Screen.Grid, with the hidden ones that lie there apart. */
 internal fun Library.listed(place: String): Flow<AlbumPage> =
-    if (place.startsWith(LOOSE)) folder(place.removePrefix(LOOSE)).map { AlbumPage(it.node, it.items, it.hidden) } else pages(place)
+    (if (place.startsWith(LOOSE)) folder(place.removePrefix(LOOSE)).map { AlbumPage(it.node, it.items, it.hidden) } else pages(place))
+        .map { page -> page.copy(hidden = page.hidden.filter { it.liesIn(place) }) }
+
+/** False for a file of another folder that a link leads to: a clean-up here must not touch it. */
+internal fun MediaItem.liesIn(place: String): Boolean {
+    if (!place.startsWith(LOOSE)) return path.startsWith("$place/")
+    val folder = place.removePrefix(LOOSE)
+    val rest = if (path.startsWith("$folder/")) path.substring(folder.length + 1) else return false
+    return '/' !in rest || rest.substringBefore('/').equals("VIDEO_TS", ignoreCase = true)
+}
 
 /** The pictures of a folder: [keep] stay, [drop] go; both in the order of [all]. */
 internal class Sorting(val all: List<MediaItem>, val keep: List<MediaItem>, val drop: List<MediaItem>) {
@@ -29,13 +38,17 @@ internal class Sorting(val all: List<MediaItem>, val keep: List<MediaItem>, val 
 /** What with [liked] paths stays of [items]: a heart of its own, or one on a folder it is in, below the [place] that is cleaned. */
 internal fun sortOut(items: List<MediaItem>, liked: Set<String>, folders: List<Node>, place: String): Sorting {
     val inside = likedInside(folders, place)
-    val (keep, drop) = items.partition { it.path in liked || underAny(it, inside) }
+    val (keep, drop) = items.partition { stays(it, liked, inside) }
     return Sorting(items, keep, drop)
 }
 
 /** Folders with a heart below [place]. A heart on the cleaned folder itself says only that people like to come here. */
 internal fun likedInside(folders: List<Node>, place: String): List<String> =
     if (place.startsWith(LOOSE)) emptyList() else folders.map { it.path + "/" }.filter { it.startsWith("$place/") && it != "$place/" }
+
+/** A heart on another copy of the same picture counts too: only one of them is shown. */
+internal fun stays(item: MediaItem, liked: Set<String>, inside: List<String>) =
+    item.path in liked || underAny(item, inside) || item.copies.any { copy -> copy in liked || inside.any { copy.startsWith(it) } }
 
 internal fun underAny(item: MediaItem, folders: List<String>) = folders.any { item.path.startsWith(it) }
 

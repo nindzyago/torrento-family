@@ -311,6 +311,7 @@ fn hidden_files_are_seen_nowhere() {
     assert_eq!((names(&album["items"]), names(&album["hidden"])), (vec!["b.jpg"], vec!["a.jpg", "c.mp4"]));
     let folder = page(l.folder_json("/Media/Поездки/Озеро 2024", false)).unwrap();
     assert_eq!((names(&folder["items"]), names(&folder["hidden"])), (vec!["b.jpg"], vec!["a.jpg"]));
+    assert_eq!(album["hidden"][0]["c"], serde_json::json!(["/Media/Поездки/Озеро 2024/Копия/a.jpg"]));
     // the folder of the video is not worth opening, the one with the copy is
     assert_eq!(names(&folder["kids"]), ["Копия"]);
     let inside = page(l.album_json("/Media/Поездки/Озеро 2024/Видео", false)).unwrap();
@@ -336,7 +337,7 @@ fn deletes_only_what_it_was_told_to() {
     const T: &str = "/Media/Поездки/Озеро 2024";
     let all = [
         "a.CR2", "a.JPG", "a.xmp", "b.CR2", "b.CR2.xmp", "b.xmp", "bb.xmp", "D_1.MP4", "D_1.LRF", "d_1.thm", "keep.jpg", "notes.txt", "used.mov", "lost.mov",
-        "D/VIDEO_TS/VTS_01_1.VOB", "old.jpg",
+        "D/VIDEO_TS/VTS_01_1.VOB", "old.jpg", "r.JPG", "r.CR3", "r.xmp", "moved.xmp", "moved.LRF",
     ];
     let paths: Vec<String> = all.iter().map(|n| format!("{T}/{n}")).collect();
     let fs = Mem::new(&paths.iter().map(|p| (p.as_str(), 5)).collect::<Vec<_>>());
@@ -365,11 +366,13 @@ fn deletes_only_what_it_was_told_to() {
 
     // another file is there now
     assert_eq!(remove(&l, &[(&file("old.jpg"), 6), (&file("gone.jpg"), 5)]), ["changed", "ok"]);
+    // it was not deleted here but moved: its notes stay for it, and so do the notes of a raw file the app cannot show
+    assert_eq!(remove(&l, &[(&file("moved.MP4"), 5), (&file("r.JPG"), 5)]), ["ok", "ok"]);
     assert_eq!(remove(&l, &[(&file("a.CR2"), 5), (&file("b.CR2"), 5), (&file("D_1.MP4"), 5)]), ["ok", "ok", "ok"]);
     let mut left: Vec<String> = fs.list(T).unwrap().into_iter().filter(|e| !e.dir).map(|e| e.name).collect();
     left.sort();
     // the notes of a.CR2 belong to a.JPG as well
-    assert_eq!(left, ["a.JPG", "a.xmp", "bb.xmp", "keep.jpg", "lost.mov", "notes.txt", "old.jpg", "used.mov"]);
+    assert_eq!(left, ["a.JPG", "a.xmp", "bb.xmp", "keep.jpg", "lost.mov", "moved.LRF", "moved.xmp", "notes.txt", "old.jpg", "r.CR3", "r.xmp", "used.mov"]);
     let album = page(l.album_json(T, false)).unwrap();
     assert!(!names(&album["items"]).contains(&"D_1.MP4"));
 
@@ -380,6 +383,39 @@ fn deletes_only_what_it_was_told_to() {
     assert_eq!(remove(&l, &[(&file("a.JPG"), 5), ("/Media/Другое/z.jpg", 5)]), ["offline", "offline"]);
     fs.alive.store(usize::MAX, SeqCst);
     assert!(fs.list(T).unwrap().iter().any(|e| e.name == "a.JPG"));
+
+    fs.broken.lock().unwrap().clear();
+    // the NAS goes away between two files: the first one does not come back (each takes a look and a deletion)
+    fs.alive.store(3, SeqCst);
+    assert_eq!(remove(&l, &[(&file("a.JPG"), 5), (&file("keep.jpg"), 5)]), ["ok", "offline"]);
+    fs.alive.store(usize::MAX, SeqCst);
+    let album = page(l.album_json(T, false)).unwrap();
+    assert!(!names(&album["items"]).contains(&"a.JPG"), "{:?}", names(&album["items"]));
+}
+
+#[test]
+fn deletes_nothing_while_a_library_is_unknown() {
+    let fs = Mem::new(&[("/Media/Поездки/Озеро 2024/a.jpg", 1), ("/Media/Поездки/Озеро 2024/b.jpg", 2)]);
+    let bundle = "/Media/Поездки/Горы 2023.fcpbundle";
+    fs.link(&format!("{bundle}/День/Original Media/a.jpg"), "/Volumes/Media/Поездки/Озеро 2024/a.jpg");
+    fs.fail(&format!("{bundle}/День"), FsError::Denied);
+    let dir = temp("unknown");
+    let l = library(&fs, Some(&dir));
+    l.refresh(QUIET).unwrap();
+    assert_eq!(remove(&l, &[("/Media/Поездки/Озеро 2024/b.jpg", 2)]), ["early"]);
+    fs.broken.lock().unwrap().clear();
+    l.refresh(QUIET).unwrap();
+    assert_eq!(remove(&l, &[("/Media/Поездки/Озеро 2024/a.jpg", 1)]), ["kept"]);
+    drop(l);
+    // the list of the library is damaged: known again only after the next walk
+    for f in files(&dir).iter().filter(|f| std::fs::read_to_string(f).is_ok_and(|t| t.contains("fcpbundle") && t.contains("Original Media"))) {
+        std::fs::write(f, "{").unwrap();
+    }
+    let l = library(&fs, Some(&dir));
+    assert_eq!(remove(&l, &[("/Media/Поездки/Озеро 2024/a.jpg", 1)]), ["early"]);
+    l.refresh(QUIET).unwrap();
+    assert_eq!(remove(&l, &[("/Media/Поездки/Озеро 2024/a.jpg", 1), ("/Media/Поездки/Озеро 2024/b.jpg", 2)]), ["kept", "ok"]);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -733,6 +769,9 @@ fn the_real_archive() {
         println!("  {:<44} {:>5}/{:<5} {:<18} {} {kinds}  {}", n["n"].as_str().unwrap(), n["ph"], n["vi"], n["d"].as_str().unwrap_or("-"), n["y"], n["p"].as_str().unwrap());
     };
     println!("films, {} links lead nowhere", s["broken"]);
+    // all libraries are known after a walk, so something may be deleted; there is no such file
+    let nothing = format!("{}/no such file.jpg", s["films"][0]["p"].as_str().unwrap());
+    println!("deleting is possible: {:?}", remove(&again, &[(&nothing, 1)]));
     s["films"].as_array().unwrap().iter().for_each(line);
     println!("sections");
     s["sections"].as_array().unwrap().iter().for_each(line);

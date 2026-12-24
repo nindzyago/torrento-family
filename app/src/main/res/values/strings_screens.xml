@@ -153,7 +153,7 @@
     <string name="loading_pictures">Loading %1$s of %2$s</string>
     <string name="clean">Clean-up</string>
     <string name="clean_title">Clean-up: %1$s</string>
-    <string name="clean_hint">OK: keep or not · hold OK: open</string>
+    <string name="clean_hint">OK: other side · hold: open</string>
     <string name="clean_all">All %1$s</string>
     <string name="clean_keep">Stays %1$s</string>
     <string name="clean_drop">Goes %1$s</string>
@@ -189,7 +189,7 @@
     <string name="delete">Delete</string>
     <string name="delete_all">Delete all, %1$s</string>
     <string name="delete_title">Delete %1$s from the NAS?</string>
-    <string name="delete_text">The app cannot bring them back. If the NAS has a recycle bin, the files go there. What Final Cut projects need is not deleted.</string>
+    <string name="delete_text">The app cannot bring them back. If the NAS has a recycle bin, the files go there. What Final Cut projects need is not deleted. Notes of editors beside the files (.xmp, .aae) go too.</string>
     <string name="deleting">Deleting: %1$s of %2$s</string>
     <string name="deleting_hint">You can close this screen, the deletion goes on.</string>
     <string name="deleted_count">Files deleted: %1$s</string>

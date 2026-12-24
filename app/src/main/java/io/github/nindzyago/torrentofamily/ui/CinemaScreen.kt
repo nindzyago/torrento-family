@@ -208,7 +208,8 @@ private fun Films(
     val split = LocalSplit.current == Split.Tiles && film != null && film.photos > 0 && film.videos > 0
     val ends = (if (split) listOf(FilmEnd.Photos, FilmEnd.Videos) else listOf(FilmEnd.All)) + if (folders) listOf(FilmEnd.Folders) else emptyList()
     val hidden by LocalServices.current.hidden.paths.collectAsState()
-    val guest = state.guest?.takeIf { it.film == page.key && show.has(it.item) && it.item.path !in hidden }
+    val deleted by LocalServices.current.library.deleted.collectAsState()
+    val guest = state.guest?.takeIf { it.film == page.key && show.has(it.item) && it.item.path !in hidden && it.item.path !in deleted }
     // each tile more takes the place of a picture
     val shown = FILM_FRAMES + 1 - ends.size
     val frames = remember(film, guest) { withGuest(film?.frames.orEmpty().take(shown), guest?.slot ?: -1, guest?.item) }

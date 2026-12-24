@@ -90,6 +90,50 @@ class CleanupTest {
     }
 
     @Test
+    fun `the picture to start on may come with the second list`() = runBlocking {
+        val state = GridState(Show.All, items[3])
+        state.rules(Split.Tiles, Show.All)
+        state.show(items.take(2))
+        state.show(items)
+        assertEquals(3, state.index)
+        val moved = GridState(Show.All, items[3])
+        moved.rules(Split.Tiles, Show.All)
+        moved.show(items.take(2))
+        moved.touched()
+        moved.show(items)
+        assertEquals("the user was faster", 0, moved.index)
+    }
+
+    @Test
+    fun `files of other folders are not cleaned up`() {
+        val place = "/Media/Trips/Kenya"
+        val link = MediaItem("/Media/Trips/Lake/a.jpg", "a.jpg", Kind.Photo, 1, 1)
+        assertFalse(link.liesIn(place))
+        assertFalse(MediaItem("/Media/Trips/Kenya 2/a.jpg", "a.jpg", Kind.Photo, 1, 1).liesIn(place))
+        assertTrue(items.all { it.liesIn(place) })
+        assertEquals(listOf("1.jpg", "2.jpg"), names(items.filter { it.liesIn(LOOSE + place) }))
+        assertTrue(photo("VIDEO_TS/VTS_01_1.VOB").liesIn(LOOSE + place))
+    }
+
+    @Test
+    fun `a heart on another copy keeps the picture`() {
+        val twin = items[0].copy(copies = listOf("/Media/Trips/Kenya/Copy/1.jpg"))
+        fun keep(liked: Set<String>, vararg folders: String) = sortOut(listOf(twin), liked, folders.map { Node(it, it) }, "/Media/Trips/Kenya").keep.size
+        assertEquals(0, keep(emptySet()))
+        assertEquals(1, keep(setOf("/Media/Trips/Kenya/Copy/1.jpg")))
+        assertEquals(1, keep(emptySet(), "/Media/Trips/Kenya/Copy"))
+    }
+
+    @Test
+    fun `the trip of a picture`() {
+        assertEquals("Kenya", tripName("/Media/Trips/Kenya/Day 1/a.jpg"))
+        assertEquals("Trips", tripName("/Media/Trips/a.jpg"))
+        assertEquals("Media", tripName("/Media/a.jpg"))
+        assertEquals(LOOSE + "/Media", folderOf(MediaItem("/Media/a.jpg", "a.jpg", Kind.Photo, 1, 1)).path)
+        assertEquals("/Media/Trips/Kenya/Day 1", folderOf(photo("Day 1/a.jpg")).path)
+    }
+
+    @Test
     fun `the folder a picture belongs to`() {
         assertEquals("/Media/Trips/Kenya", homeOf("/Media/Trips/Kenya/DCIM/100MEDIA/a.jpg"))
         assertEquals("/Media/Trips/Kenya", homeOf("/Media/Trips/Kenya/a.jpg"))

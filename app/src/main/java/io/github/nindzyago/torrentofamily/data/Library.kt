@@ -73,6 +73,9 @@ class Library(context: Context, private val settings: Settings, private val hidd
     /** The last whole album: the viewer opens the one the grid has just shown. */
     @Volatile private var lastAlbum: Album? = null
 
+    /** An album goes into [lastAlbum] only while it belongs to the edition it was read in. */
+    private val albumLock = Any()
+
     private class Album(val core: Core, val path: String, val at: Long, val page: AlbumPage)
 
     /**
@@ -195,7 +198,7 @@ class Library(context: Context, private val settings: Settings, private val hidd
         val found = fresh(cached != null) { FamilyCore.album(it, path, true) }?.let(CoreJson::album)
         if (found != null) {
             // something was hidden meanwhile: this list is of no use to the next screen
-            if (owner != null && edition == _state.value.edition) lastAlbum = Album(owner, path, now(), found)
+            synchronized(albumLock) { if (owner != null && edition == _state.value.edition) lastAlbum = Album(owner, path, now(), found) }
             if (found.items != cached?.items || found.hidden != cached.hidden) emit(found)
         } else if (cached == null) throw NasException("notfound", path)
     }.flowOn(Dispatchers.IO)
@@ -213,17 +216,21 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     /** Puts [items] out of sight everywhere; returns when the lists are without them. The files stay as they are. */
     suspend fun hide(items: List<MediaItem>) {
-        hidden.add(items)
+        withContext(Dispatchers.Default) { hidden.add(items) }
         tellCore()
     }
 
     suspend fun unhide(items: List<MediaItem>) {
-        hidden.remove(items.mapTo(HashSet()) { it.path })
+        withContext(Dispatchers.Default) { hidden.remove(items.mapTo(HashSet()) { it.path }) }
         tellCore()
     }
 
     /** Paths that are not on the NAS any more; for the other lists of the user. */
     var onDeleted: (Set<String>) -> Unit = {}
+
+    private val _deleted = MutableStateFlow(emptySet<String>())
+    /** Deleted since the app was started; a screen may still have such a picture in its hands. */
+    val deleted: StateFlow<Set<String>> = _deleted
 
     private val _deletion = MutableStateFlow<Deletion?>(null)
     /** Goes on when its screen is closed; the result stays until [deletionSeen]. */
@@ -234,7 +241,7 @@ class Library(context: Context, private val settings: Settings, private val hidd
     @Synchronized
     fun delete(items: List<MediaItem>) {
         if (_deletion.value?.running == true) return
-        val doomed = items.filter { it.path in hidden.paths.value }
+        val doomed = stillHidden(items)
         if (doomed.isEmpty()) return
         stopDeleting = false
         _deletion.value = Deletion(doomed.size)
@@ -245,7 +252,10 @@ class Library(context: Context, private val settings: Settings, private val hidd
                     if (!deletePortion(portion)) break
                 }
             } finally {
-                withContext(NonCancellable) { tellCore() }
+                withContext(NonCancellable) {
+                    hidden.save()
+                    tellCore()
+                }
                 _deletion.update { it?.copy(running = false, stopped = stopDeleting && it.done < it.total) }
             }
         }
@@ -257,10 +267,20 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     fun deletionSeen() = _deletion.update { if (it?.running == true) it else null }
 
+    /** Those of [items] the user has hidden, and not other files that stand under the same names now. */
+    private fun stillHidden(items: List<MediaItem>): List<MediaItem> {
+        val paths = items.mapTo(HashSet()) { it.path }
+        val known = hidden.items.value.filter { it.path in paths }.associateBy { it.path }
+        return items.filter { i -> known[i.path].let { it != null && it.size == i.size && it.mtime == i.mtime } }
+    }
+
     /** False when the NAS is gone. */
     private suspend fun deletePortion(all: List<MediaItem>): Boolean {
+        // it may only be waking up
+        online()
+        if (stopDeleting) return false
         // brought back a moment ago: not to be touched
-        val items = all.filter { it.path in hidden.paths.value }
+        val items = stillHidden(all)
         _deletion.update { it?.copy(total = it.total - (all.size - items.size)) }
         if (items.isEmpty()) return true
         val files = JSONArray(items.map { JSONObject().put("p", it.path).put("s", it.size).put("m", it.mtime) }).toString()
@@ -271,7 +291,8 @@ class Library(context: Context, private val settings: Settings, private val hidd
             return false
         }
         val gone = items.zip(answers).filter { it.second == Deletion.OK }.mapTo(HashSet()) { it.first.path }
-        hidden.remove(gone)
+        _deleted.update { it + gone }
+        hidden.remove(gone, save = false)
         onDeleted(gone)
         val away = answers.firstOrNull { it in Deletion.AWAY }
         _deletion.update { d -> d?.plus(answers)?.let { if (away == null) it else it.broken(away) } }
@@ -528,7 +549,10 @@ class Library(context: Context, private val settings: Settings, private val hidd
         }
         lastAlbum = null
         publish(core)
-        _state.update { it.copy(edition = it.edition + 1) }
+        synchronized(albumLock) {
+            lastAlbum = null
+            _state.update { it.copy(edition = it.edition + 1) }
+        }
     }
 
     /**

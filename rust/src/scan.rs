@@ -96,6 +96,9 @@ pub struct Item {
     pub t: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub v: Vec<String>,
+    /// other files of the same album that are the same picture and are not shown
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub c: Vec<String>,
 }
 
 impl Item {
@@ -379,8 +382,18 @@ impl Tree {
                 *k = *k || (*link && !paths.contains(&i.p) && names.insert(same(i)) && paths.insert(i.p.clone()));
             }
         }
+        let mut copies: HashMap<(String, u64), Vec<String>> = HashMap::new();
+        for ((i, _), _) in all.iter().zip(&keep).filter(|(_, k)| !**k) {
+            copies.entry(same(i)).or_default().push(i.p.clone());
+        }
         let mut keep = keep.into_iter();
         let mut items: Vec<Item> = all.into_iter().filter(|_| keep.next().unwrap_or(false)).map(|(i, _)| i).collect();
+        if !copies.is_empty() {
+            for i in &mut items {
+                i.c = copies.remove(&same(i)).unwrap_or_default();
+                i.c.retain(|p| *p != i.p);
+            }
+        }
         self.pair_lost_proxies(key, &mut items);
         // last, so that a second copy of a hidden file does not come up in its place
         let hidden = if self.hidden.is_empty() { Vec::new() } else { items.extract_if(.., |i| self.hidden.contains(&i.p)).collect() };

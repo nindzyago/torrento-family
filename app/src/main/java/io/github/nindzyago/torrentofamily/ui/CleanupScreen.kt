@@ -1,5 +1,6 @@
 package io.github.nindzyago.torrentofamily.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,8 +58,12 @@ internal class CleanupState : ReturnTo {
     var answer by mutableIntStateOf(0)
     /** the highlighted button above the pictures, -1 when the highlight is on a picture */
     var button by mutableIntStateOf(-1)
-    /** what has just been hidden */
+    /** what the question is about, then what has just been hidden */
     var moved: List<MediaItem> = emptyList()
+    /** the deletion that goes on is the one of this screen */
+    var deleting = false
+    /** when OK moved a picture last */
+    var movedAt = 0L
 
     /** with marks: which part is shown, and the picture in it */
     var part by mutableIntStateOf(0)
@@ -73,7 +78,8 @@ internal class CleanupState : ReturnTo {
         last = item
     }
 
-    fun ask(first: Int) {
+    fun ask(what: List<MediaItem>, first: Int) {
+        moved = what
         answer = first
         step = Step.Ask
     }
@@ -98,7 +104,7 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
         try {
             library.listed(screen.path).collect { page ->
                 state.pictures = withContext(Dispatchers.Default) {
-                    CleanupState.Pictures(page.items.filter(screen.show::has).distinctBy { it.path }, page.hidden.size, page.node?.hasFolders == true)
+                    CleanupState.Pictures(page.items.filter { screen.show.has(it) && it.liesIn(screen.path) }.distinctBy { it.path }, page.hidden.size, page.node?.hasFolders == true)
                 }
             }
         } catch (e: NasException) {
@@ -127,8 +133,11 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
     }
 
     fun work() {
-        val doomed = sorting.drop
+        // the list may have grown while the question was open, and a heart may have come: only what both agree on
+        val now = sorting.drop.mapTo(HashSet()) { it.path }
+        val doomed = state.moved.filter { it.path in now }
         state.moved = doomed
+        state.deleting = delete
         state.step = CleanupState.Step.Working
         // to the end, also when this screen is closed meanwhile
         services.scope.launch(Dispatchers.Main) {
@@ -151,11 +160,11 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
     val window = when {
         going != null -> deletionWindow(going, library::stopDeletion, nav::back) {
             library.deletionSeen()
-            nav.back()
+            if (state.deleting) nav.back()
         }
-        state.step == CleanupState.Step.Ask && delete -> deletionQuestion(sorting.drop.size, onDelete = ::work) { state.step = CleanupState.Step.Choose }
+        state.step == CleanupState.Step.Ask && delete -> deletionQuestion(state.moved.size, onDelete = ::work) { state.step = CleanupState.Step.Choose }
         state.step == CleanupState.Step.Ask -> Question(
-            stringResource(R.string.hide_title, filesText(sorting.drop.size)),
+            stringResource(R.string.hide_title, filesText(state.moved.size)),
             listOfNotNull(
                 stringResource(R.string.hide_stays, grouped(sorting.keep.size)),
                 if (pictures?.hasFolders == true) stringResource(R.string.hide_with_folders) else null,
@@ -201,10 +210,14 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
                     state.part = b.ordinal
                     state.index = 0
                 }
-                CLEAN -> if (sorting.drop.isNotEmpty()) state.ask(if (delete) 1 else 0)
+                CLEAN -> if (sorting.drop.isNotEmpty()) state.ask(sorting.drop, if (delete) 1 else 0)
                 else -> nav.open(Screen.HiddenGrid(screen.path, screen.title))
             } else lit()?.let { item ->
-                if (item.path !in liked && underAny(item, inside)) return true.also { hearts.say(R.string.clean_folder_liked) }
+                if (item.path !in liked && stays(item, liked, inside)) return true.also { hearts.say(R.string.clean_folder_liked) }
+                // the next one has slid under the highlight: a second press in a hurry is not meant for it
+                val now = SystemClock.uptimeMillis()
+                if (now - state.movedAt < 300) return true
+                state.movedAt = now
                 // it comes into view on the other side
                 val there = sorting.placeOnOtherSide(item)
                 services.like(item)
@@ -262,28 +275,27 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
                 shown.size, { shown[it].path }, { index }, { button < 0 }, Modifier.padding(top = 94.dp).fillMaxSize(), pictures = shown,
             ) { i, focused, tile ->
                 val item = shown[i]
-                val stays = item.path in liked || underAny(item, inside)
+                val stays = stays(item, liked, inside)
                 SortedTile(item, focused, tile, stays, if (stays) null else mark)
             }
         }
         // the heading covers what scrolls under it
         Text(
             stringResource(R.string.clean_title, screen.title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (halves) 560.dp else 300.dp),
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (halves) 520.dp else 270.dp),
         )
         Text(
             connectionText(archive.connection) ?: stringResource(R.string.clean_hint), fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.offset(ScreenGutter, 60.dp).width(if (halves) 560.dp else 330.dp),
+            modifier = Modifier.offset(ScreenGutter, 60.dp).width(if (halves) 520.dp else 270.dp),
         )
-        if (pictures != null) Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 26.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (pictures != null) Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 26.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             buttons.forEachIndexed { i, b ->
                 when (b) {
-                    is Part -> Pill(partTexts[b.ordinal], i == button, sides = 13.dp, selected = b == part)
+                    is Part -> Pill(partTexts[b.ordinal], i == button, sides = 11.dp, selected = b == part)
                     CLEAN -> {
-                        if (!halves) Spacer(Modifier.width(2.dp))
-                        Pill(goText, i == button, icon = mark, sides = 14.dp)
+                        Pill(goText, i == button, icon = mark, sides = 12.dp)
                     }
-                    else -> Pill(if (i == button || halves) hiddenText else null, i == button, icon = Icon.Eye, sides = 13.dp)
+                    else -> Pill(if (i == button || halves) hiddenText else null, i == button, icon = Icon.Eye, sides = 11.dp)
                 }
             }
         }

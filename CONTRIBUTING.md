@@ -21,7 +21,8 @@ Please never post private photos, names of people, passwords or the address of y
    artifact `torrento-family` from the run and try it with the remote. It is installed beside the released app and
    does not touch its login.
 
-You do not need the Android SDK for this: without it, let GitHub Actions do the building in your fork.
+You do not need the Android SDK for this: turn on Actions in your fork and start **Build** by hand for your branch
+(Actions → Build → Run workflow).
 
 ## Building and testing
 
@@ -59,7 +60,7 @@ adb shell am start -n io.github.nindzyago.torrentofamily.debug/io.github.nindzya
 ## Rules of the house
 
 - **The archive is somebody's memories.** The only thing that may change it is `Fs::remove`, only for files the user
-  has hidden before, and only after a question. Do not add another way to write, move or delete.
+  has hidden before (and notes of editors and light copies that belonged to them), and only after a question. Do not add another way to write, move or delete.
 - **No servers of ours.** The app talks to the user's own storage and to nobody else: no statistics, no crash reports.
 - **Everything works with a D-pad.** Try it with the remote, not only with a mouse.
 - **It has to run on a box with 2 GB of memory.** Big lists and pictures are the usual trouble.
@@ -69,7 +70,8 @@ adb shell am start -n io.github.nindzyago.torrentofamily.debug/io.github.nindzya
 ## Adding a language
 
 Copy the files `app/src/main/res/values/strings*.xml` to `app/src/main/res/values-<language>/` and translate them,
-including the `plurals`. Nothing else has to change.
+including the `plurals`. Then add the language to `AppLanguage.Language` in `FamilyApp.kt`, for example
+`German("de", "Deutsch")`.
 
 ## Releases
 

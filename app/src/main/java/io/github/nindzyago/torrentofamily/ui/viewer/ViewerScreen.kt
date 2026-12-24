@@ -42,8 +42,7 @@ import io.github.nindzyago.torrentofamily.ui.Palette
 import io.github.nindzyago.torrentofamily.ui.RemoteSurface
 import io.github.nindzyago.torrentofamily.ui.Screen
 import io.github.nindzyago.torrentofamily.ui.ViewSource
-import io.github.nindzyago.torrentofamily.ui.folderName
-import io.github.nindzyago.torrentofamily.ui.homeOf
+import io.github.nindzyago.torrentofamily.ui.folderOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -68,7 +67,7 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
                 leaving[0]?.item?.let { left(it) }
                 go.back()
             },
-            openFolder = { item -> homeOf(item.path).let { go.open(Screen.Grid(it, folderName(it), start = item)) } },
+            openFolder = { item -> go.open(folderOf(item)) },
         ).also { leaving[0] = it }
     }
     val library by services.library.state.collectAsState()

@@ -23,6 +23,8 @@ data class MediaItem(
     val poster: String? = null,
     /** all files of a DVD title, in order; empty for ordinary files */
     val parts: List<String> = emptyList(),
+    /** other files of the same album that are the same picture and are not shown; known only in an album */
+    val copies: List<String> = emptyList(),
 ) {
     val isVideo get() = kind == Kind.Video
 }

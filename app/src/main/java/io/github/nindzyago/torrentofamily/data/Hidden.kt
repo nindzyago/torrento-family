@@ -25,14 +25,18 @@ class Hidden(context: Context) {
     }
 
     @Synchronized
-    internal fun remove(paths: Set<String>) {
+    internal fun remove(paths: Set<String>, save: Boolean = true) {
         val left = all.value.filter { it.path !in paths }
-        if (left.size < all.value.size) change(left)
+        if (left.size < all.value.size) change(left, save)
     }
 
-    private fun change(items: List<MediaItem>) {
+    /** After [remove] without saving. */
+    @Synchronized
+    internal fun save() = store.write(Favorites.encode(all.value))
+
+    private fun change(items: List<MediaItem>, save: Boolean = true) {
         all.value = items
         allPaths.value = items.mapTo(HashSet()) { it.path }
-        store.write(Favorites.encode(items))
+        if (save) save()
     }
 }

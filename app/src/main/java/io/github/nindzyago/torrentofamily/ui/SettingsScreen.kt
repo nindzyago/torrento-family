@@ -284,14 +284,15 @@ private fun StorageSection() {
     val scope = rememberCoroutineScope()
     var cleared by remember { mutableStateOf(false) }
     val choices by services.settings.choices.collectAsState()
-    val size by produceState<Long?>(null, cleared, choices.cacheMb) {
+    val room by produceState<Pair<Long, Long>?>(null, cleared, choices.cacheMb) {
         // the oldest pictures may be on their way out
         while (true) {
-            value = services.library.cacheSize()
+            value = services.library.cacheSize() to services.library.freeSpace()
             delay(1_000)
         }
     }
-    val free by produceState<Long?>(null) { value = services.library.freeSpace() }
+    val size = room?.first
+    val free = room?.second
     val library by services.library.state.collectAsState()
     val megabytes = size?.let { (it + (1 shl 20) - 1) / (1 shl 20) }
     SectionHeader(
@@ -299,7 +300,7 @@ private fun StorageSection() {
         stringResource(R.string.storage_hint),
     )
     // as much as leaves the box some room of its own; what is chosen now is always there
-    val most = if (size == null || free == null) 0 else ((size!! + free!!) / (1 shl 20) - SPARE_MB).toInt()
+    val most = if (size == null || free == null) 0 else ((size + free) / (1 shl 20) - SPARE_MB).toInt()
     val archive = library.sections.sumOf { it.total.coerceAtLeast(0) }
     Settings.CACHE_SIZES.filter { it <= most || it <= Settings.CACHE_MB || it == choices.cacheMb }.forEach { mb ->
         val about = mb * TILES_PER_MB

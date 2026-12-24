@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   release:
+    # a fork has no key to sign with
+    if: github.repository == 'nindzyago/torrento-family'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -58,6 +60,12 @@ jobs:
       - name: Rust core
         if: steps.version.outputs.new == 'true'
         run: rust/build-android.sh
+
+      - name: Tests
+        if: steps.version.outputs.new == 'true'
+        run: |
+          cargo test --locked --manifest-path rust/Cargo.toml
+          ./gradlew --console=plain testDebugUnitTest
 
       - name: Restore the signing key
         if: steps.version.outputs.new == 'true'

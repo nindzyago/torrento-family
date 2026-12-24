@@ -47,7 +47,7 @@ internal class Question(val title: String, val text: String, val answers: List<A
         return here
     }
 
-    fun label(at: Int) = title + ". " + answers.getOrNull(at)?.label.orEmpty()
+    fun label(at: Int) = title + ". " + answers.getOrNull(at.coerceIn(0, (answers.size - 1).coerceAtLeast(0)))?.label.orEmpty()
 }
 
 @Composable

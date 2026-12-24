@@ -260,6 +260,7 @@ internal object CoreJson {
         var proxy: String? = null
         var poster: String? = null
         var parts = emptyList<String>()
+        var copies = emptyList<String>()
         p.open('{')
         while (true) when (p.key() ?: break) {
             "p" -> path = p.string()
@@ -270,10 +271,11 @@ internal object CoreJson {
             "x" -> proxy = p.text()
             "t" -> poster = p.text()
             "v" -> parts = strings(p)
+            "c" -> copies = strings(p)
             else -> p.skip()
         }
         if (path.isEmpty()) throw NasException("bad", "an item without a path")
-        return MediaItem(path, name.ifEmpty { path.substringAfterLast('/') }, kind, size, mtime, proxy, poster, parts)
+        return MediaItem(path, name.ifEmpty { path.substringAfterLast('/') }, kind, size, mtime, proxy, poster, parts, copies)
     }
 
     fun write(item: MediaItem): JSONObject = JSONObject()

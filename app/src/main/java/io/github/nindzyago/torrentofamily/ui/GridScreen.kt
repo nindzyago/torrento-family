@@ -192,7 +192,8 @@ internal class GridState(show: Show = Show.All, start: MediaItem? = null) : Retu
     suspend fun show(all: List<MediaItem>, hidden: Int = 0) {
         val fresh = withContext(Dispatchers.Default) { Listing.of(all) }
         val back = wanted
-        wanted = null
+        // the list kept on the box may lack it, then the one of the NAS will have it
+        wanted = back?.takeIf { w -> fresh.items.none { it.path == w.path } }
         val picture = if (above.onPicture) pictures?.getOrNull(index)?.path else null
         val clip = shelf.getOrNull(video)?.path
         listing = fresh
@@ -211,7 +212,13 @@ internal class GridState(show: Show = Show.All, start: MediaItem? = null) : Retu
         if (back != null) returned(back)
     }
 
+    /** The user moves the highlight now. */
+    fun touched() {
+        wanted = null
+    }
+
     override fun returned(item: MediaItem) {
+        wanted = null
         // the viewer was started from a folder: the highlight stays on it
         if (above.folder >= 0) return
         if (listing == null) {
@@ -317,7 +324,7 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
             listOf(
                 Question.Answer(stringResource(R.string.open_folder), Icon.Folder) {
                     chosen = null
-                    nav.open(Screen.Grid(home, folderName(home), start = item))
+                    nav.open(folderOf(item))
                 },
                 Question.Answer(stringResource(R.string.viewer_favorite_remove), Icon.Heart) {
                     chosen = null
@@ -372,8 +379,9 @@ private fun Pictures(
         val mixed = remember(state.listing, mode, liked, folders) {
             val shown = if (mode.shelves) state.listing?.items.orEmpty() else state.pictures.orEmpty()
             val inside = likedInside(folders, place)
-            fun stays(item: MediaItem) = item.path in liked || underAny(item, inside)
-            shown.any(::stays) && !shown.all(::stays)
+            val here = shown.filter { it.liesIn(place) }
+            val staying = here.count { stays(it, liked, inside) }
+            staying in 1 until here.size
         }
         state.corner(if (mixed) Corner.Clean else if (state.hidden > 0) Corner.Hidden else Corner.None)
     }
@@ -402,6 +410,7 @@ private fun Pictures(
             onAnswer(window.press(key, repeat, answer))
             return true
         }
+        if (pictures != null) state.touched()
         if (key == RemoteKey.Back) {
             nav.back()
             return true
@@ -481,6 +490,8 @@ private fun Pictures(
         window != null -> window.label(answer)
         instead != null -> instead.title + ". " + instead.button
         spot.folder >= 0 -> folders[spot.folder].title
+        spot.button >= 0 && spot.button == state.cornerAt ->
+            if (state.toClean) stringResource(R.string.clean) else stringResource(R.string.hidden_count, grouped(state.hidden))
         spot.button >= SWITCH -> stringResource(Show.entries[spot.button - SWITCH].label)
         spot.button >= 0 -> stringResource(if (spot.button == PLAY) R.string.play_all else R.string.play_shuffled)
         else -> position.orEmpty()
@@ -506,10 +517,10 @@ private fun Pictures(
 private fun BoxScope.Heading(title: String, connection: Connection, state: GridState, button: Int?, position: String?, alone: Boolean) {
     val listing = state.listing
     val switch = button != null && state.hasSwitch
-    val room = if (state.cornerAt >= 0) 300.dp else 330.dp
+    val room = if (state.cornerAt >= 0) 284.dp else 330.dp
     Text(
         title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (switch) room else if (state.cornerAt >= 0) 400.dp else 500.dp),
+        modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (switch) room else if (state.cornerAt >= 0) 310.dp else 500.dp),
     )
     val note = connectionText(connection)
     val below = Modifier.offset(ScreenGutter, 58.dp)
@@ -522,7 +533,7 @@ private fun BoxScope.Heading(title: String, connection: Connection, state: GridS
             Text(
                 // beside the switch there is no room for both
                 if ((switch || alone) && position != null) position else listOfNotNull(counts, position).joinToString(", "),
-                fontSize = 16.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = below.width(if (switch) room else if (state.cornerAt >= 0) 400.dp else 520.dp),
+                fontSize = 16.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = below.width(if (switch) room else if (state.cornerAt >= 0) 310.dp else 520.dp),
             )
         }
     }
@@ -672,7 +683,7 @@ private fun PartTitle(text: String, modifier: Modifier) =
 internal fun BoxScope.PlaceName(item: MediaItem) {
     Box(Modifier.fillMaxSize().background(TileShade))
     Text(
-        remember(item.path) { folderName(homeOf(item.path)) }, fontSize = Type.Caption, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        remember(item.path) { tripName(item.path) }, fontSize = Type.Caption, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 7.dp, end = if (item.isVideo) 30.dp else 7.dp, bottom = 4.dp),
     )
 }
