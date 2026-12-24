@@ -11,7 +11,7 @@ import kotlin.coroutines.CoroutineContext
 /**
  * Slow work asked for by tiles that come and go. The newest request goes first: that is what is on the screen now.
  * A request nobody waits for any more is dropped, unless it has started: then it is finished, because its result goes
- * to the cache. The same [K] asked for twice is done once.
+ * to the cache. The same [K] asked for twice is done once. What is asked for ahead of time waits for all the others.
  */
 internal class WorkQueue<K : Any, R>(
     scope: CoroutineScope,
@@ -23,6 +23,8 @@ internal class WorkQueue<K : Any, R>(
         val result = CompletableDeferred<R>()
         var waiting = 0
         var started = false
+        /** somebody needs it now */
+        var urgent = false
     }
 
     /** The newest last. */
@@ -44,11 +46,12 @@ internal class WorkQueue<K : Any, R>(
         }
     }
 
-    suspend fun get(key: K): R {
+    suspend fun get(key: K, ahead: Boolean = false): R {
         val job = synchronized(jobs) {
-            val known = jobs.remove(key)
+            val known = if (ahead) jobs[key] else jobs.remove(key)
             val job = known ?: Job<R>()
-            jobs[key] = job
+            if (known == null || !ahead) jobs[key] = job
+            if (!ahead) job.urgent = true
             job.waiting++
             if (known == null) signal.trySend(Unit)
             job
@@ -64,7 +67,8 @@ internal class WorkQueue<K : Any, R>(
     }
 
     private fun next(): Pair<K, Job<R>>? = synchronized(jobs) {
-        val (key, job) = jobs.entries.lastOrNull { !it.value.started } ?: return null
+        val (key, job) = jobs.entries.lastOrNull { !it.value.started && it.value.urgent }
+            ?: jobs.entries.firstOrNull { !it.value.started } ?: return null
         job.started = true
         key to job
     }

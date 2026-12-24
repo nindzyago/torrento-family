@@ -49,7 +49,8 @@ fn index(fs: &dyn Fs, path: &str) -> Result<Option<Vec<u8>>> {
     let mut part = fs.read(Lane::Head, path, 0, HEAD)?;
     let mut from = 0u64;
     for step in 0..32 {
-        if at < from || at + 16 > from + part.len() as u64 {
+        let Some(end) = at.checked_add(16) else { return Ok(None) };
+        if at < from || end > from + part.len() as u64 {
             from = at;
             part = fs.read(Lane::Head, path, at, INDEX)?;
         }
@@ -135,6 +136,11 @@ fn plan(moov: &[u8]) -> Option<Plan> {
         b"hvc1" | b"hev1" => hevc(find(inside, &[b"hvcC"])?)?,
         _ => return None,
     };
+    // HDR (PQ and HLG) looks pale unless it is turned into the colours of a common screen: the system can do that
+    let colour = find(inside, &[b"colr"]).filter(|c| c.starts_with(b"ncl"));
+    if colour.and_then(|c| be16(c, 6)).is_some_and(|transfer| transfer == 16 || transfer == 18) {
+        return None;
+    }
     let scale = |b: &[u8]| be32(b, if *b.first()? == 1 { 20 } else { 12 }).map(u64::from).filter(|s| *s > 0);
     let sample = near_start(table, scale(find(track, &[b"mdia", b"mdhd"])?)?)?;
     let (at, len) = place(table, sample)?;
@@ -214,17 +220,21 @@ fn place(table: &[u8], sample: u64) -> Option<(u64, u64)> {
     let size = |i: u64| if same > 0 { Some(same) } else { be32(stsz, usize::try_from(i).ok()?.checked_mul(4)?.checked_add(12)?).map(u64::from) };
     // runs of chunks with the same number of samples
     let stsc = find(table, &[b"stsc"])?;
-    let runs: Vec<(u64, u64)> = stsc.get(8..)?.chunks_exact(12).take(be32(stsc, 4)? as usize)
-        .map(|r| (u64::from(be32(r, 0).unwrap_or(0)), u64::from(be32(r, 4).unwrap_or(0)))).collect();
+    let runs: Vec<(u64, u64, u32)> = stsc.get(8..)?.chunks_exact(12).take(be32(stsc, 4)? as usize)
+        .map(|r| (u64::from(be32(r, 0).unwrap_or(0)), u64::from(be32(r, 4).unwrap_or(0)), be32(r, 8).unwrap_or(0))).collect();
     let mut first = 0u64;
     let mut found = None;
-    for (i, &(chunk, per)) in runs.iter().enumerate() {
+    for (i, &(chunk, per, kind)) in runs.iter().enumerate() {
         if chunk == 0 || per == 0 {
             return None;
         }
         let chunks = runs.get(i + 1).map_or(Some(u64::MAX / per), |next| next.0.checked_sub(chunk))?;
         let here = chunks.saturating_mul(per);
         if sample - first < here {
+            // clips put together without packing them anew: this one has other headers than the first
+            if kind != 1 {
+                return None;
+            }
             let n = (sample - first) / per;
             found = Some((chunk - 1 + n, first + n * per));
             break;
@@ -241,7 +251,7 @@ fn place(table: &[u8], sample: u64) -> Option<(u64, u64)> {
             u64::from(be32(co64, at)?) << 32 | u64::from(be32(co64, at + 4)?)
         }
     };
-    let before = (first..sample).try_fold(0u64, |sum, i| sum.checked_add(size(i)?))?;
+    let before = if same > 0 { (sample - first).checked_mul(same)? } else { (first..sample).try_fold(0u64, |sum, i| sum.checked_add(size(i)?))? };
     Some((start.checked_add(before)?, size(sample)?))
 }
 
@@ -379,6 +389,11 @@ mod tests {
 
     /// 100 pictures of 25 a second in chunks of 3, whole ones are 1, 11, 21…; picture `i` holds one piece of `50 + i` bytes.
     fn movie(front: bool, turned: bool, profile: u8) -> Vec<u8> {
+        film(front, turned, profile, 1, 1)
+    }
+
+    /// `transfer`: how the brightness is written, `kind`: which headers the chunks after the third belong to.
+    fn film(front: bool, turned: bool, profile: u8, transfer: u8, kind: u32) -> Vec<u8> {
         let samples: Vec<Vec<u8>> = (0..100u32).map(|i| [&(50 + i).to_be_bytes()[..], &vec![i as u8; 50 + i as usize]].concat()).collect();
         let build = |base: u32| {
             let mut chunks = vec![];
@@ -391,13 +406,13 @@ mod tests {
             let avcc = bx(b"avcC", &[&[1, profile, 0, 51, 0xff, 0xe1, 0, 3, 0x67, 1, 2, 1, 0, 2, 0x68, 9]]);
             let mut entry = vec![0u8; 78];
             entry[24..28].copy_from_slice(&[0x0f, 0, 0x08, 0x70]);
-            let entry = bx(b"avc1", &[&entry, &avcc]);
+            let entry = bx(b"avc1", &[&entry, &avcc, &bx(b"colr", &[b"nclx", &[0, 9, 0, transfer, 0, 9, 0]])]);
             let whole: Vec<u32> = (0..10).map(|i| i * 10 + 1).collect();
             let table = bx(b"stbl", &[
                 &bx(b"stsd", &[&words(&[0, 1]), &entry]),
                 &bx(b"stts", &[&words(&[0, 1, 100, 1000])]),
                 &bx(b"stss", &[&words(&[0, 10]), &words(&whole)]),
-                &bx(b"stsc", &[&words(&[0, 2, 1, 3, 1, 34, 1, 1])]),
+                &bx(b"stsc", &[&words(&[0, 3, 1, 3, 1, 3, 3, kind, 34, 1, kind])]),
                 &bx(b"stsz", &[&words(&[0, 0, 100]), &words(&sizes)]),
                 &bx(b"stco", &[&words(&[0, chunks.len() as u32]), &words(&chunks)]),
             ]);
@@ -442,8 +457,14 @@ mod tests {
     }
 
     #[test]
-    fn leaves_ten_bits_and_other_files_alone() {
+    fn leaves_what_it_cannot_do_to_others() {
         assert_eq!(keyframe(&One::new(movie(true, false, 110)), "a.mov"), Ok(None));
+        assert!(keyframe(&One::new(film(true, false, 100, 1, 1)), "a.mov").unwrap().is_some());
+        // HDR, and a second clip with headers of its own
+        assert_eq!(keyframe(&One::new(film(true, false, 100, 18, 1)), "a.mov"), Ok(None));
+        assert_eq!(keyframe(&One::new(film(true, false, 100, 1, 2)), "a.mov"), Ok(None));
+        let far = [&bx(b"ftyp", &[b"qt  ", &[0; 4]])[..], &[0, 0, 0, 1], b"free", &(u64::MAX - 20).to_be_bytes(), &[0; 64]].concat();
+        assert_eq!(keyframe(&One::new(far), "a.mov"), Ok(None));
         for data in [&b""[..], b"RIFF....AVI LIST", &[0; 100], b"\0\0\0\x08ftyp\0\0\0\0mdat"] {
             assert_eq!(keyframe(&One::new(data.to_vec()), "a.mov"), Ok(None), "{data:?}");
         }

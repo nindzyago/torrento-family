@@ -91,11 +91,14 @@ class Images(context: Context, private val library: Library, private val scope: 
      * About 320x213 pixels, never cut (portraits are taller), turned upright. Waits for the NAS when it is away.
      * Null when there is no picture to be had.
      */
-    suspend fun tile(item: MediaItem): Bitmap? {
+    suspend fun tile(item: MediaItem): Bitmap? = tile(item, ahead = false)
+
+    /** [ahead]: nobody sees it yet, so it does not wait for the end of a video either. */
+    private suspend fun tile(item: MediaItem, ahead: Boolean): Bitmap? {
         val key = tileKey(item)
         tiles.get(key)?.let { return it }
         if (key in hopeless) return null
-        when (val found = shelf.get(item)) {
+        when (val found = shelf.get(item, ahead)) {
             is Shelf.Picture -> return found.bitmap
             Shelf.Never -> {
                 hopeless += key
@@ -106,8 +109,10 @@ class Images(context: Context, private val library: Library, private val scope: 
         repeat(ATTEMPTS) {
             try {
                 if (item.isVideo) {
-                    if (item.poster != null) photos.get(item)?.let { return it }
-                    when (val frame = videos.get(Shot(item, large = false))) {
+                    if (item.poster != null) photos.get(item, ahead)?.let { return it }
+                    if (ahead && Decoder.watching) return null
+                    Decoder.free()
+                    when (val frame = videos.get(Shot(item, large = false), ahead)) {
                         is Frame.Found -> return frame.bitmap
                         Frame.None, Frame.Failed -> {
                             hopeless += key
@@ -116,7 +121,7 @@ class Images(context: Context, private val library: Library, private val scope: 
                         Frame.NotNow -> Unit
                     }
                 } else {
-                    photos.get(item)?.let { return it }
+                    photos.get(item, ahead)?.let { return it }
                     hopeless += key
                     return null
                 }
@@ -142,8 +147,10 @@ class Images(context: Context, private val library: Library, private val scope: 
         val key = screenKey(item)
         screens.get(key)?.let { return it }
         return try {
-            large.get(Shot(item, large = true, keep = keep))
-                ?: if (item.isVideo && keep) (videos.get(Shot(item, large = true, keep = true)) as? Frame.Found)?.bitmap else null
+            large.get(Shot(item, large = true, keep = keep))?.let { return it }
+            if (!item.isVideo || !keep) return null
+            Decoder.free()
+            (videos.get(Shot(item, large = true, keep = true)) as? Frame.Found)?.bitmap
         } catch (e: NasException) {
             null
         }
@@ -156,7 +163,7 @@ class Images(context: Context, private val library: Library, private val scope: 
             ahead?.cancel()
             ahead = if (wanted.isEmpty()) null else scope.launch {
                 val next = AtomicInteger()
-                repeat(LANES) { launch { while (true) tile(wanted.getOrNull(next.getAndIncrement()) ?: break) } }
+                repeat(LANES) { launch { while (true) tile(wanted.getOrNull(next.getAndIncrement()) ?: break, ahead = true) } }
             }
         }
     }

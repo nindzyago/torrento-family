@@ -9,6 +9,7 @@ import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.take
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -20,7 +21,28 @@ import kotlinx.coroutines.withContext
  * firmware. While a video is open ([watching]) no still pictures are taken from others.
  */
 internal object Decoder {
-    val watching = MutableStateFlow(false)
+    private val owner = MutableStateFlow<Any?>(null)
+
+    val watching: Boolean get() = owner.value != null
+
+    /** Waits until no video is being watched. */
+    suspend fun free() {
+        owner.first { it == null }
+    }
+
+    /** [who] opens a video; takes the place of whoever had it before. */
+    fun claim(who: Any) {
+        owner.value = who
+    }
+
+    /** [who] is done and its decoder is gone; nothing happens when somebody else has taken over. */
+    fun release(who: Any) {
+        owner.compareAndSet(who, null)
+    }
+
+    /** The previous video on its way out, whichever screen it belonged to. Main thread. */
+    var closing: Job? = null
+
     /** Held while a still picture is being taken. */
     val still = Mutex()
 }
@@ -45,9 +67,9 @@ internal sealed interface Frame {
  */
 internal class Frames(private val library: Library) {
 
-    /** Waits until no video is being watched. The picture fits into [width] x [height]. */
+    /** The picture fits into [width] x [height]. [Frame.NotNow] at once while a video is being watched: wait for [Decoder.free] before. */
     suspend fun take(item: MediaItem, width: Int, height: Int): Frame {
-        Decoder.watching.first { !it }
+        if (Decoder.watching) return Frame.NotNow
         library.awaitOnline()
         quick(item, width, height)?.let { return it }
         return slow(item, width, height)
@@ -63,13 +85,15 @@ internal class Frames(private val library: Library) {
                 if (e.code in PASSING) return Frame.NotNow
                 // a light copy that is gone: the original may still be there
                 null
+            } catch (e: OutOfMemoryError) {
+                return Frame.NotNow
             }
             val key = packed?.let(KeyFrame::of) ?: continue
             val bitmap = Decoder.still.withLock {
-                if (Decoder.watching.value) return Frame.NotNow
+                if (Decoder.watching) return Frame.NotNow
                 withContext(Dispatchers.IO) {
                     try {
-                        StillDecoder.decode(key, width, height) { Decoder.watching.value }
+                        StillDecoder.decode(key, width, height) { Decoder.watching }
                     } catch (e: Exception) {
                         // a chip that refuses this one, or is taken by somebody else
                         null
@@ -79,7 +103,7 @@ internal class Frames(private val library: Library) {
                 }
             }
             if (bitmap != null) return Frame.Found(bitmap)
-            if (Decoder.watching.value) return Frame.NotNow
+            if (Decoder.watching) return Frame.NotNow
         }
         return null
     }
@@ -87,6 +111,8 @@ internal class Frames(private val library: Library) {
     /** With the system's own means, which know more kinds of files. */
     private suspend fun slow(item: MediaItem, width: Int, height: Int): Frame {
         return Decoder.still.withLock {
+            // somebody may be waiting for this lock to play a video
+            if (Decoder.watching) return Frame.NotNow
             withContext(Dispatchers.IO) {
                 var doubt = false
                 // the light copy opens faster than a 4K original
@@ -106,12 +132,13 @@ internal class Frames(private val library: Library) {
         val until = System.nanoTime() + LIMIT_NS
         // asked for the last time only at the end, when the video that was in the way may be closed again
         val refused = AtomicBoolean()
-        val giveUp = { (Decoder.watching.value || System.nanoTime() > until).also { if (it) refused.set(true) } }
+        val giveUp = { (Decoder.watching || System.nanoTime() > until).also { if (it) refused.set(true) } }
         val files = NasFiles(library)
         try {
             val file = files.bytes(paths, bdav = false)
             val type = Sniff.type(file)
             if (type.unsupported) return Frame.None
+            if (giveUp()) return Frame.NotNow
             if (type.container == Container.Avi && type.codec.equals("MJPG", ignoreCase = true)) {
                 val head = file.take(0, MJPEG_HEAD)
                 Sniff.firstJpeg(head)?.let { range ->

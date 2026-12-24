@@ -69,7 +69,8 @@ internal object StillDecoder {
             val format = MediaFormat.createVideoFormat(frame.mime, frame.width, frame.height)
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, frame.data.size)
-            format.setByteBuffer("csd-0", ByteBuffer.wrap(frame.data, frame.start, frame.configSize).slice())
+            // an array of its own: the system overlooks that a slice starts further inside
+            format.setByteBuffer("csd-0", ByteBuffer.wrap(frame.data.copyOfRange(frame.start, frame.start + frame.configSize)))
             codec.configure(format, null, null, 0)
             codec.start()
             return run(codec, frame, boxW, boxH, stop)
@@ -131,6 +132,8 @@ internal object Shrink {
             ImageFormat.YCBCR_P010 -> 2
             else -> return null
         }
+        val transfer = format.getInteger(MediaFormat.KEY_COLOR_TRANSFER, 0)
+        if (transfer == MediaFormat.COLOR_TRANSFER_HLG || transfer == MediaFormat.COLOR_TRANSFER_ST2084) return null
         val crop = image.cropRect
         val (w, h) = frame.fitted(boxW, boxH)
         val planes = image.planes.map { Plane(it.buffer, it.rowStride, it.pixelStride, wide - 1) }

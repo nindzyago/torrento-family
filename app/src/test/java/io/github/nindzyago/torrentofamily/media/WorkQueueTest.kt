@@ -41,6 +41,19 @@ class WorkQueueTest {
     }
 
     @Test
+    fun `what is only wanted ahead waits for the rest and keeps its order`() = test { queue, done, gate ->
+        val asked = mutableListOf(async { queue.get("first") }.also { yield() })
+        for (key in listOf("p1", "p2", "p3")) asked += async { queue.get(key, ahead = true) }.also { yield() }
+        asked += async { queue.get("a") }.also { yield() }
+        // it has come to the screen
+        asked += async { queue.get("p3") }.also { yield() }
+        asked += async { queue.get("a", ahead = true) }.also { yield() }
+        gate.complete(Unit)
+        asked.forEach { it.await() }
+        assertEquals(listOf("first", "p3", "a", "p1", "p2"), done)
+    }
+
+    @Test
     fun `what nobody waits for is dropped, what has started is finished`() = test { queue, done, gate ->
         val first = launch { queue.get("first") }
         yield()

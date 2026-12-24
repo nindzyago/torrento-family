@@ -90,8 +90,8 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
     private var files: NasFiles? = null
     /** opening of the video, then the clock that reports the position */
     private var work: Job? = null
-    /** the previous video on its way out */
-    private var closing: Job? = null
+    /** the video now open, for [Decoder] */
+    private var claim: Any? = null
     /** guards against late events of an engine that was replaced */
     private var generation = 0
 
@@ -198,8 +198,7 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
         wanted = false
         _playsProxy.value = false
         _state.value = VideoState()
-        // still pictures of videos may be taken again
-        Decoder.watching.value = false
+        letGo()
     }
 
     // ---- opening ----
@@ -219,10 +218,13 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
         startAt = startMs.coerceAtLeast(0)
         _playsProxy.value = false
         _state.value = VideoState(VideoPhase.Loading, positionMs = startAt)
-        Decoder.watching.value = true
+        Any().let {
+            claim = it
+            Decoder.claim(it)
+        }
         val files = NasFiles(library).also { this.files = it }
         work = scope.launch {
-            withTimeoutOrNull(CLOSE_MS) { closing?.join() }
+            withTimeoutOrNull(CLOSE_MS) { Decoder.closing?.join() }
             // a still picture stops at its next read
             withTimeoutOrNull(CLOSE_MS) { Decoder.still.withLock { } }
             if (!library.online()) return@launch fail(VideoError.Offline)
@@ -250,8 +252,8 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
 
     /** Slow closing goes on even when the video that waits for it is closed too: a player that is not released stays for ever. */
     private fun finish(slow: () -> Unit) {
-        val before = closing
-        closing = scope.launch(Dispatchers.IO) {
+        val before = Decoder.closing
+        Decoder.closing = scope.launch(Dispatchers.IO) {
             before?.join()
             runCatching(slow)
         }
@@ -362,7 +364,7 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
         this.engine = null
         this.signals = null
         engine.close()?.let(::finish)
-        withTimeoutOrNull(CLOSE_MS) { closing?.join() }
+        withTimeoutOrNull(CLOSE_MS) { Decoder.closing?.join() }
         return false
     }
 
@@ -398,8 +400,18 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
 
     private fun fail(error: VideoError) {
         _state.update { it.copy(phase = VideoPhase.Failed, error = error) }
-        // no decoder is at work now
-        Decoder.watching.value = false
+        letGo()
+    }
+
+    /** Still pictures of videos may be taken again, once the box's player has really given its decoder back. */
+    private fun letGo() {
+        val mine = claim ?: return
+        claim = null
+        val last = Decoder.closing
+        scope.launch {
+            last?.join()
+            Decoder.release(mine)
+        }
     }
 
     private companion object {
