@@ -5,7 +5,10 @@ is a film on the big screen, the rest is one press away. A sibling of
 [Torrento Drive](https://github.com/nindzyago/torrento-drive), made for the remote and for small
 boxes with 2 GB of memory.
 
-**Русская версия: [README.ru.md](README.ru.md)**
+**Русская версия: [README.ru.md](README.ru.md)** · [Install on your TV](#install-on-your-tv) ·
+[How to use it](#how-to-use-it) · [Download the APK](https://github.com/nindzyago/torrento-family/releases/latest/download/torrento-family.apk)
+
+![A trip fills the screen](docs/screenshots/cinema.jpg)
 
 - **Cinema.** One trip fills the screen: ↑↓ another trip, ←→ another picture of it, OK opens it.
 - **Photos and videos apart**, in the way you like: two tiles and a switch in the album, two shelves on one
@@ -25,7 +28,9 @@ boxes with 2 GB of memory.
 
 Not there yet: a PIN, a timeline and a map, DV, ProRes and DivX 3 videos.
 
-![A trip fills the screen](docs/screenshots/cinema.jpg)
+Tried on a ZTE B866V2 box (Android 12) with a Synology NAS. Tests run the core against the file server of macOS and Samba.
+Windows and other boxes have not been tried yet: if something is wrong, please open an
+[issue](https://github.com/nindzyago/torrento-family/issues).
 
 ## Install on your TV
 
@@ -47,6 +52,25 @@ shares folders over SMB 2 or 3.
 
 With a computer at hand, `adb install torrento-family.apk` does the same.
 To update, install the new version over the old one: the login, favourites and settings stay.
+
+## How to use it
+
+An ordinary remote is enough: arrows, OK and Back.
+
+| Where | Button | What it does |
+|---|---|---|
+| Main screen | ↑ ↓ | another trip |
+| | ← → | another picture of this trip |
+| | OK | open the picture; on the tiles at the end of the row: all photos, all videos or the folders |
+| | Back | to the buttons at the top: folders, recent, favourites, voice, photo frame, settings |
+| Looking at a photo | ← → | another picture |
+| | OK | show one after another, OK again: pause |
+| Watching a video | ← → | 10 seconds back or forward |
+| | OK | pause |
+| Viewer | ↓ | a strip of pictures, ↓ again: add to favourites and make it the cover |
+| A photo, a video or a folder | hold OK | into favourites or out of them |
+
+Name your folders as you like. A year and a month in the name (`2024-05 Mountains`) are shown as the date of the trip.
 
 ### A user for the TV
 

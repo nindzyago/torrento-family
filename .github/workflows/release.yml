@@ -95,4 +95,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: gh release create "$TAG" torrento-family.apk --title "$TAG" --target "$GITHUB_SHA" --generate-notes
+        run: |
+          .github/notes.sh "${TAG#v}" > notes.md
+          gh release create "$TAG" torrento-family.apk --title "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
