@@ -291,7 +291,7 @@ private fun Preview(item: MediaItem?, place: PreviewPlace, sharp: Boolean) {
         delay(600)
         full = quiet { images.screen(item, keep = true) }?.asImageBitmap()
     }
-    PictureTile(item, false, Modifier.offset(place.x, place.y).size(place.width, place.height)) {
+    PictureTile(item, false, Modifier.offset(place.x, place.y).size(place.width, place.height), empty = Icon.Picture) {
         full?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }

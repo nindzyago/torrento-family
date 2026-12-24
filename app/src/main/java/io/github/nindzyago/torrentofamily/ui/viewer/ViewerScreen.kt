@@ -42,11 +42,14 @@ import io.github.nindzyago.torrentofamily.ui.Palette
 import io.github.nindzyago.torrentofamily.ui.RemoteSurface
 import io.github.nindzyago.torrentofamily.ui.Screen
 import io.github.nindzyago.torrentofamily.ui.ViewSource
+import io.github.nindzyago.torrentofamily.ui.folderName
+import io.github.nindzyago.torrentofamily.ui.homeOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private const val CAPTIONS_MS = 3_000L
+private const val SEEN_MS = 1_000L
 
 /** Photos and videos of an album one by one on the whole screen; [onLeft] tells which one the viewer stopped at. */
 @Composable
@@ -59,10 +62,14 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
     val player = remember { FamilyPlayer(app, services.library) }
     val leaving = remember { arrayOfNulls<Viewer>(1) }
     val v = remember(screen) {
-        Viewer(screen, services, player) {
-            leaving[0]?.item?.let { left(it) }
-            go.back()
-        }.also { leaving[0] = it }
+        Viewer(
+            screen, services, player,
+            leave = {
+                leaving[0]?.item?.let { left(it) }
+                go.back()
+            },
+            openFolder = { item -> homeOf(item.path).let { go.open(Screen.Grid(it, folderName(it), start = item)) } },
+        ).also { leaving[0] = it }
     }
     val library by services.library.state.collectAsState()
     val connection = library.connection
@@ -74,6 +81,12 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
     LaunchedEffect(v) {
         val path = (screen.source as? ViewSource.Album)?.path
         services.library.state.map { s -> s.films.firstOrNull { it.path == path } }.distinctUntilChanged().collect { v.film = it }
+    }
+    LaunchedEffect(v, v.item?.path) {
+        val item = v.item ?: return@LaunchedEffect
+        // not what is only leafed past
+        delay(SEEN_MS)
+        v.place?.let { services.history.seen(it, screen.title, item) }
     }
     LaunchedEffect(v, v.item?.path, online) { v.showItem() }
     LaunchedEffect(v, v.item?.path, v.playing) { v.drive() }

@@ -1,12 +1,8 @@
 package io.github.nindzyago.torrentofamily.data
 
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.File
 
@@ -15,13 +11,12 @@ import java.io.File
  * paths: favourites show before the NAS has answered. Nothing about them is written to the NAS.
  */
 class Favorites(context: Context) {
-    /** One writer at a time, in the order of the changes. */
-    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val itemStore = Store(File(context.filesDir, "favorites.json"))
+    private val folderStore = Store(File(context.filesDir, "favorite_folders.json"))
 
-    private val shownItems = MutableStateFlow(read(File(context.filesDir, ITEMS), ::decode))
-    private val shownFolders = MutableStateFlow(read(File(context.filesDir, FOLDERS), ::decodeFolders))
+    private val shownItems = MutableStateFlow(itemStore.read(::decode))
+    private val shownFolders = MutableStateFlow(folderStore.read(::decodeFolders))
     private val shownPaths = MutableStateFlow(pathsOf())
-    private val dir = context.filesDir
 
     val items: StateFlow<List<MediaItem>> = shownItems
     val folders: StateFlow<List<Node>> = shownFolders
@@ -34,7 +29,8 @@ class Favorites(context: Context) {
         val old = shownItems.value
         val on = old.none { it.path == item.path }
         shownItems.value = if (on) listOf(item) + old else old.filter { it.path != item.path }
-        changed(ITEMS) { encode(shownItems.value) }
+        shownPaths.value = pathsOf()
+        itemStore.write(encode(shownItems.value))
         return on
     }
 
@@ -43,7 +39,8 @@ class Favorites(context: Context) {
         val old = shownFolders.value
         val on = old.none { it.path == folder.path }
         shownFolders.value = if (on) listOf(folder) + old else old.filter { it.path != folder.path }
-        changed(FOLDERS) { encodeFolders(shownFolders.value) }
+        shownPaths.value = pathsOf()
+        folderStore.write(encodeFolders(shownFolders.value))
         return on
     }
 
@@ -57,34 +54,22 @@ class Favorites(context: Context) {
         }
         if (next == old) return
         shownFolders.value = next
-        changed(FOLDERS) { encodeFolders(next) }
+        folderStore.write(encodeFolders(next))
     }
 
-    private fun changed(file: String, text: () -> String) {
+    /** These files are not on the NAS any more. */
+    @Synchronized
+    fun deleted(paths: Set<String>) {
+        val left = shownItems.value.filter { it.path !in paths }
+        if (left.size == shownItems.value.size) return
+        shownItems.value = left
         shownPaths.value = pathsOf()
-        // made here, under the lock: the writer must not see a later list for an earlier change
-        val ready = text()
-        writer.launch { runCatching { write(File(dir, file), ready) } }
+        itemStore.write(encode(left))
     }
 
     private fun pathsOf(): Set<String> = shownItems.value.mapTo(HashSet()) { it.path }.also { all -> shownFolders.value.mapTo(all) { it.path } }
 
-    private fun <T> read(file: File, decode: (String) -> List<T>): List<T> = runCatching { decode(file.readText()) }.getOrDefault(emptyList())
-
-    /** Through a second file: a box unplugged in the middle keeps the old list. */
-    private fun write(file: File, text: String) {
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
-        }
-    }
-
     internal companion object {
-        private const val ITEMS = "favorites.json"
-        private const val FOLDERS = "favorite_folders.json"
-
         fun encode(items: List<MediaItem>): String = JSONArray(items.map(CoreJson::write)).toString()
 
         fun decode(text: String): List<MediaItem> = CoreJson.items(JsonPull(text)).distinctBy { it.path }

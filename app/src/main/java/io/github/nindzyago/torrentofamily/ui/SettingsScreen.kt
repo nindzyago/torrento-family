@@ -49,9 +49,9 @@ import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.AppLanguage
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Accounts
+import io.github.nindzyago.torrentofamily.data.CleanupLook
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.FrameSource
-import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.Settings
 import io.github.nindzyago.torrentofamily.data.Show
 import io.github.nindzyago.torrentofamily.data.Split
@@ -63,6 +63,7 @@ import kotlinx.coroutines.withContext
 internal enum class SettingsSection(val label: Int, val icon: Icon) {
     Films(R.string.settings_films, Icon.Film),
     Split(R.string.settings_split, Icon.Picture),
+    Cleanup(R.string.clean, Icon.Broom),
     Frame(R.string.header_frame, Icon.Frame),
     Storage(R.string.settings_storage, Icon.Disk),
     Nas(R.string.settings_nas, Icon.Nas),
@@ -104,6 +105,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
                     when (state.section) {
                         SettingsSection.Films -> FilmsSection()
                         SettingsSection.Split -> SplitSection()
+                        SettingsSection.Cleanup -> CleanupSection(nav)
                         SettingsSection.Frame -> FrameSection()
                         SettingsSection.Storage -> StorageSection()
                         SettingsSection.Nas -> NasSection(nav)
@@ -221,6 +223,32 @@ private fun SplitSection() {
     }
 }
 
+/** What a clean-up looks like and does, and everything that is hidden. */
+@Composable
+private fun CleanupSection(nav: Nav) {
+    val services = LocalServices.current
+    val settings = services.settings
+    val choices by settings.choices.collectAsState()
+    val hidden by services.hidden.items.collectAsState()
+    SectionHeader(stringResource(R.string.clean_settings), stringResource(R.string.clean_settings_hint))
+    CleanupLook.entries.forEach { look ->
+        val (title, hint) = when (look) {
+            CleanupLook.Marks -> R.string.clean_marks to R.string.clean_marks_hint
+            CleanupLook.Halves -> R.string.clean_halves to R.string.clean_halves_hint
+        }
+        RadioRow(stringResource(title), choices.cleanup == look, stringResource(hint)) { settings.update { it.copy(cleanup = look) } }
+    }
+    Spacer(Modifier.height(6.dp))
+    SectionHeader(stringResource(R.string.clean_what))
+    RadioRow(stringResource(R.string.clean_what_hide), !choices.deleteAtOnce, stringResource(R.string.clean_what_hide_hint)) { settings.update { it.copy(deleteAtOnce = false) } }
+    RadioRow(stringResource(R.string.clean_what_delete), choices.deleteAtOnce, stringResource(R.string.clean_what_delete_hint)) { settings.update { it.copy(deleteAtOnce = true) } }
+    Spacer(Modifier.height(6.dp))
+    val title = stringResource(R.string.hidden_title)
+    SectionHeader(if (hidden.isEmpty()) stringResource(R.string.hidden_none) else stringResource(R.string.hidden_now, filesText(hidden.size)))
+    TvButton(stringResource(R.string.hidden_see), { nav.open(Screen.HiddenGrid(ARCHIVE, title)) })
+    TvButton(stringResource(R.string.hidden_delete_all), { nav.open(Screen.HiddenGrid(ARCHIVE, title, delete = true)) })
+}
+
 @Composable
 private fun FrameSection() {
     val services = LocalServices.current
@@ -245,17 +273,43 @@ private fun FrameSection() {
     if (other != null) RadioRow(crumbs(other).lastOrNull() ?: other, true) { }
 }
 
+/** Measured on a real archive: a small copy takes 17 KB on average, 10 for a photo and 28 for a video. */
+private const val TILES_PER_MB = 60
+/** Not to be taken from the box: Android itself needs it. */
+private const val SPARE_MB = 150
+
 @Composable
 private fun StorageSection() {
     val services = LocalServices.current
     val scope = rememberCoroutineScope()
     var cleared by remember { mutableStateOf(false) }
-    val size by produceState<Long?>(null, cleared) { value = services.library.cacheSize() }
+    val choices by services.settings.choices.collectAsState()
+    val size by produceState<Long?>(null, cleared, choices.cacheMb) {
+        // the oldest pictures may be on their way out
+        while (true) {
+            value = services.library.cacheSize()
+            delay(1_000)
+        }
+    }
+    val free by produceState<Long?>(null) { value = services.library.freeSpace() }
+    val library by services.library.state.collectAsState()
     val megabytes = size?.let { (it + (1 shl 20) - 1) / (1 shl 20) }
     SectionHeader(
-        if (megabytes == null) stringResource(R.string.settings_storage) else stringResource(R.string.storage_size, grouped(megabytes.toInt()), Library.CACHE_MB),
+        if (megabytes == null) stringResource(R.string.settings_storage) else stringResource(R.string.storage_size, grouped(megabytes.toInt()), choices.cacheMb),
         stringResource(R.string.storage_hint),
     )
+    // as much as leaves the box some room of its own; what is chosen now is always there
+    val most = if (size == null || free == null) 0 else ((size!! + free!!) / (1 shl 20) - SPARE_MB).toInt()
+    val archive = library.sections.sumOf { it.total.coerceAtLeast(0) }
+    Settings.CACHE_SIZES.filter { it <= most || it <= Settings.CACHE_MB || it == choices.cacheMb }.forEach { mb ->
+        val about = mb * TILES_PER_MB
+        RadioRow(
+            stringResource(R.string.megabytes, grouped(mb)), choices.cacheMb == mb,
+            if (archive in 1..about) stringResource(R.string.storage_enough) else stringResource(R.string.storage_about, grouped(about)),
+        ) { services.settings.update { it.copy(cacheMb = mb) } }
+    }
+    free?.let { Text(stringResource(R.string.storage_free, grouped((it / (1 shl 20)).toInt())), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine) }
+    if (archive > 0) Text(stringResource(R.string.storage_archive, grouped(archive)), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
     val clear = stringResource(R.string.storage_clear)
     val done = stringResource(R.string.storage_cleared)
     TvButton(

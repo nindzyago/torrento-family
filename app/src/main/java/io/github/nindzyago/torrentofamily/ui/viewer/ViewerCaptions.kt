@@ -54,6 +54,8 @@ import io.github.nindzyago.torrentofamily.ui.TvIcon
 import io.github.nindzyago.torrentofamily.ui.Type
 import io.github.nindzyago.torrentofamily.ui.connectionText
 import io.github.nindzyago.torrentofamily.ui.grouped
+import io.github.nindzyago.torrentofamily.ui.homeOf
+import io.github.nindzyago.torrentofamily.ui.placeText
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -167,7 +169,8 @@ private fun BoxScope.Playback(v: Viewer, item: MediaItem) {
 private fun BoxScope.InfoPanel(v: Viewer, item: MediaItem) {
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(300.dp).background(BottomShade))
     Text(
-        about(v, item), Modifier.offset(ScreenGutter, 338.dp).widthIn(max = 864.dp), color = Color.White, fontSize = Type.Body,
+        // among pictures of many folders the folder says more than the name of the file
+        if (v.place == null) placeText(homeOf(item.path)) + " · " + about(v, item) else about(v, item), Modifier.offset(ScreenGutter, 338.dp).widthIn(max = 864.dp), color = Color.White, fontSize = Type.Body,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     val first = (v.index - 3).coerceIn(0, (v.items.size - STRIP).coerceAtLeast(0))
@@ -197,6 +200,7 @@ private fun BoxScope.InfoPanel(v: Viewer, item: MediaItem) {
                     val chosen = film != null && (choices.covers[film.path] ?: film.frames.firstOrNull()?.path) == item.path
                     Pill(stringResource(if (chosen) R.string.viewer_cover_is else R.string.viewer_cover_set), i == lit, icon = if (chosen) Icon.Check else Icon.Picture)
                 }
+                ViewerAction.Folder -> Pill(stringResource(R.string.open_folder), i == lit, icon = Icon.Folder)
                 ViewerAction.Copy -> Pill(stringResource(if (v.light) R.string.viewer_original else R.string.viewer_light), i == lit)
                 ViewerAction.Restart -> Pill(stringResource(R.string.viewer_restart), i == lit, icon = Icon.Prev)
             }

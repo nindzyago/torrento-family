@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -25,10 +26,14 @@ import io.github.nindzyago.torrentofamily.core.NasException
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.ui.LocalServices
+import io.github.nindzyago.torrentofamily.ui.PictureSign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -91,7 +96,23 @@ class Images(context: Context, private val library: Library, private val scope: 
      * About 320x213 pixels, never cut (portraits are taller), turned upright. Waits for the NAS when it is away.
      * Null when there is no picture to be had.
      */
-    suspend fun tile(item: MediaItem): Bitmap? = tile(item, ahead = false)
+    suspend fun tile(item: MediaItem): Bitmap? {
+        tiles.get(tileKey(item))?.let { return it }
+        waiting(1, 0)
+        try {
+            return tile(item, ahead = false)
+        } finally {
+            waiting(0, 1)
+        }
+    }
+
+    private val _loading = MutableStateFlow<Loading?>(null)
+    /** The pictures somebody waits for; null when all of them are there. What is fetched ahead does not count. */
+    val loading: StateFlow<Loading?> = _loading
+
+    private fun waiting(more: Int, done: Int) = _loading.update { was ->
+        Loading((was?.done ?: 0) + done, (was?.total ?: 0) + more).takeIf { it.done < it.total }
+    }
 
     /** [ahead]: nobody sees it yet, so it does not wait for the end of a video either. */
     private suspend fun tile(item: MediaItem, ahead: Boolean): Bitmap? {
@@ -330,8 +351,11 @@ class Images(context: Context, private val library: Library, private val scope: 
     }
 }
 
+/** [done] of [total] pictures have come. */
+data class Loading(val done: Int, val total: Int)
+
 /**
- * A picture of the archive that fills its place, cut at the edges. A dark placeholder until it is there. Loading goes on
+ * A picture of the archive that fills its place, cut at the edges. A sign on a dark ground until it is there. Loading goes on
  * when the tile scrolls away, but one that has not started yet is dropped.
  */
 @Composable
@@ -339,10 +363,14 @@ fun NasTile(item: MediaItem?, modifier: Modifier = Modifier) {
     val images = LocalServices.current.images
     // keyed by the file: a tile used again for another item never shows the old picture under the new name
     var picture by remember(item?.path, item?.mtime) { mutableStateOf<ImageBitmap?>(item?.let(images::ready)?.asImageBitmap()) }
+    var missing by remember(item?.path, item?.mtime) { mutableStateOf(false) }
     LaunchedEffect(item?.path, item?.mtime) {
-        if (item != null && picture == null) picture = images.tile(item)?.asImageBitmap()
+        if (item == null || picture != null) return@LaunchedEffect
+        picture = images.tile(item)?.asImageBitmap()
+        missing = picture == null
     }
-    Box(modifier.background(Placeholder)) {
+    Box(modifier.background(Placeholder), contentAlignment = Alignment.Center) {
+        if (item != null && picture == null) PictureSign(item.isVideo, missing)
         picture?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }

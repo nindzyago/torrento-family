@@ -34,28 +34,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
-import io.github.nindzyago.torrentofamily.data.Favorites
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
 import kotlinx.coroutines.delay
 
 /** Holding OK puts a heart on what is highlighted, or takes it off, and says so in the middle of the screen. */
-internal class Hearts(private val favorites: Favorites) {
-    class Note(val text: Int, val on: Boolean)
+internal class Hearts(private val services: Services) {
+    class Note(val text: Int, val icon: Icon, val color: Color = Palette.Heart) {
+        constructor(text: Int, on: Boolean) : this(text, if (on) Icon.HeartFilled else Icon.Heart)
+    }
 
     var note by mutableStateOf<Note?>(null)
 
     /** Both return true: something was done, see [RemoteSurface]. */
     fun toggle(item: MediaItem): Boolean {
-        val on = favorites.toggle(item)
+        val on = services.like(item)
         note = Note(if (!on) R.string.heart_off else if (item.isVideo) R.string.heart_video else R.string.heart_photo, on)
         return true
     }
 
     fun toggle(folder: Node): Boolean {
-        val on = favorites.toggle(folder)
+        val on = services.favorites.toggle(folder)
         note = Note(if (on) R.string.heart_folder else R.string.heart_off, on)
         return true
+    }
+
+    fun say(text: Int, icon: Icon = Icon.HeartFilled) {
+        note = Note(text, icon, if (icon == Icon.HeartFilled) Palette.Heart else Palette.Accent)
     }
 }
 
@@ -84,7 +89,7 @@ internal fun BoxScope.HeartNote(hearts: Hearts) {
                 .background(Color(0xF2262A36), RoundedCornerShape(24.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).padding(horizontal = 32.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TvIcon(if (note.on) Icon.HeartFilled else Icon.Heart, Palette.Heart, 72.dp)
+            TvIcon(note.icon, note.color, 72.dp)
             Spacer(Modifier.height(10.dp))
             Text(stringResource(note.text), fontSize = Type.Title, fontWeight = FontWeight.Medium, color = Palette.Text, maxLines = 1)
         }

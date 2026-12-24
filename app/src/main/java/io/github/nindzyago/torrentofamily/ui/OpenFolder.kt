@@ -39,7 +39,7 @@ internal class OpenFolder {
         val library = LocalServices.current.library
         val counting = archive.scan != null
         // once more when the walk over the NAS ends: now the folders have their numbers
-        LaunchedEffect(path, attempt, counting) {
+        LaunchedEffect(path, attempt, counting, archive.edition) {
             error = null
             if (attempt > 0) delay(RETRY_PAUSE)
             try {

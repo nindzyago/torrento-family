@@ -92,7 +92,7 @@ internal class InsideState : CinemaState() {
 private class CinemaPage(val film: Node?, val loose: List<MediaItem>? = null) {
     val key get() = if (loose != null) LOOSE else film?.path ?: "all"
 
-    fun source(film: Node): ViewSource = if (loose != null) ViewSource.Items(loose) else ViewSource.Album(film.path)
+    fun source(film: Node): ViewSource = if (loose != null) ViewSource.Items(loose, LOOSE + film.path) else ViewSource.Album(film.path)
     fun grid(film: Node, show: Show) = Screen.Grid(if (loose != null) LOOSE + film.path else film.path, film.title, show)
 }
 
@@ -102,12 +102,14 @@ private enum class FilmEnd(val show: Show) { All(Show.All), Photos(Show.Photos),
 /** The switch for the whole app comes after the other buttons, so that these keep their numbers without it. */
 private val SwitchAt = HeaderPill.entries.size
 
-private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen) {
+/** [small]: only the icon, unless the highlight is on it. */
+private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen, val small: Boolean = false) {
     Folders(R.string.header_folders, Icon.Folder, Screen.Folders(ARCHIVE)),
-    Voice(R.string.header_voice, Icon.Mic, Screen.Voice),
+    History(R.string.header_history, Icon.Clock, Screen.History),
     Favorites(R.string.header_favorites, Icon.Heart, Screen.FavoritesGrid),
-    Frame(R.string.header_frame, Icon.Frame, Screen.Frame),
-    Settings(R.string.header_settings, Icon.Gear, Screen.Settings),
+    Voice(R.string.header_voice, Icon.Mic, Screen.Voice, small = true),
+    Frame(R.string.header_frame, Icon.Frame, Screen.Frame, small = true),
+    Settings(R.string.header_settings, Icon.Gear, Screen.Settings, small = true),
 }
 
 /** The main screen: one trip fills it. Left and right show its other pictures, up and down other trips. */
@@ -205,7 +207,8 @@ private fun Films(
     // two tiles only when there are both
     val split = LocalSplit.current == Split.Tiles && film != null && film.photos > 0 && film.videos > 0
     val ends = (if (split) listOf(FilmEnd.Photos, FilmEnd.Videos) else listOf(FilmEnd.All)) + if (folders) listOf(FilmEnd.Folders) else emptyList()
-    val guest = state.guest?.takeIf { it.film == page.key && show.has(it.item) }
+    val hidden by LocalServices.current.hidden.paths.collectAsState()
+    val guest = state.guest?.takeIf { it.film == page.key && show.has(it.item) && it.item.path !in hidden }
     // each tile more takes the place of a picture
     val shown = FILM_FRAMES + 1 - ends.size
     val frames = remember(film, guest) { withGuest(film?.frames.orEmpty().take(shown), guest?.slot ?: -1, guest?.item) }
@@ -339,7 +342,7 @@ private fun Films(
             // more sections than places: the row moves along
             val shift = (spot.frame - 7).coerceAtLeast(0)
             sections.forEachIndexed { i, s ->
-                if (i - shift in 0..7) PictureTile(s.frames.firstOrNull(), i == lit, rowTile(i - shift), liked = s.path in liked) {
+                if (i - shift in 0..7) PictureTile(s.frames.firstOrNull(), i == lit, rowTile(i - shift), liked = s.path in liked, empty = Icon.Folder) {
                     Box(Modifier.fillMaxSize().background(TileShade))
                     TileText(s.title, Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp))
                 }
@@ -401,7 +404,7 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
 
 /**
  * Logo on the left, buttons on the right, and under them what is wrong with the NAS, when something is. With the switch
- * for the whole app ([show] is what it stands on) the other buttons are icons, and the highlighted one says its name.
+ * for the whole app ([show] is what it stands on) all other buttons are icons, and the highlighted one says its name.
  */
 @Composable
 private fun BoxScope.Header(selected: Int, connection: Connection, show: Show?) {
@@ -413,7 +416,7 @@ private fun BoxScope.Header(selected: Int, connection: Connection, show: Show?) 
         Logo(32.dp)
         Spacer(Modifier.weight(1f))
         HeaderPill.entries.forEach {
-            Pill(if (show == null || it.ordinal == selected) stringResource(it.label) else null, it.ordinal == selected, icon = it.icon, sides = 14.dp)
+            Pill(if (show == null && !it.small || it.ordinal == selected) stringResource(it.label) else null, it.ordinal == selected, icon = it.icon, sides = 14.dp)
         }
         if (show != null) {
             Spacer(Modifier.width(4.dp))

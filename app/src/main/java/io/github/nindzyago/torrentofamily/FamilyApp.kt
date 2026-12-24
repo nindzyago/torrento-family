@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.LocaleList
 import io.github.nindzyago.torrentofamily.data.Favorites
+import io.github.nindzyago.torrentofamily.data.Hidden
+import io.github.nindzyago.torrentofamily.data.History
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.Progress
 import io.github.nindzyago.torrentofamily.data.Settings
@@ -25,8 +27,15 @@ class FamilyApp : Application() {
     /** Made on first use, by the activity or by the screensaver. */
     val services: Services by lazy {
         val settings = Settings(this)
-        val library = Library(this, settings, scope)
-        Services(library, Images(this, library, scope), Favorites(this), settings, Progress(this))
+        val hidden = Hidden(this)
+        val library = Library(this, settings, hidden, scope)
+        val favorites = Favorites(this)
+        val history = History(this)
+        library.onDeleted = {
+            favorites.deleted(it)
+            history.deleted(it)
+        }
+        Services(library, Images(this, library, scope), favorites, hidden, history, settings, Progress(this), scope)
     }
 
     internal val stack by lazy { BackStack(if (services.library.state.value.signedIn) Screen.Cinema else Screen.Setup) }

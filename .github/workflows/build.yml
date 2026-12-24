@@ -17,8 +17,61 @@ concurrency:
   group: build-${{ github.ref }}${{ inputs.id_suffix }}
   cancel-in-progress: true
 
-# Every check is a step of its own and runs even when an earlier one failed, so that one run shows all errors.
+# Two jobs side by side. Every check is a step of its own and runs even when an earlier one failed, so that one run
+# shows all errors.
 jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-tests-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-tests-${{ runner.os }}-
+      # a real SMB server with a made-up archive that nobody may write to, and an empty share to delete from
+      - name: Samba with a test share
+        run: |
+          user=$(id -un)
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient > /dev/null
+          sudo mkdir -p /srv/family && sudo chown "$user" /srv/family
+          bash rust/tests/make_share.sh /srv/family
+          sudo mkdir -p /srv/scratch && sudo chown "$user" /srv/scratch
+          password=$(openssl rand -hex 8)
+          sudo tee /etc/samba/smb.conf > /dev/null <<CONF
+          [global]
+          server role = standalone server
+          server min protocol = SMB3
+          map to guest = never
+          load printers = no
+          log level = 1
+          [Media]
+          path = /srv/family
+          read only = yes
+          valid users = $user
+          [Scratch]
+          path = /srv/scratch
+          read only = no
+          valid users = $user
+          CONF
+          printf '%s\n%s\n' "$password" "$password" | sudo smbpasswd -s -a "$user"
+          sudo systemctl restart smbd
+          for i in $(seq 20); do smbclient //127.0.0.1/Media -U "$user%$password" -c ls && break; sleep 1; done
+          smbclient //127.0.0.1/Media -U "$user%$password" -c ls > /dev/null
+          echo "SMB_TEST=127.0.0.1:445:$user:$password:Media" >> "$GITHUB_ENV"
+          echo "SMB_TEST_DELETE=Scratch:/srv/scratch" >> "$GITHUB_ENV"
+
+      - name: Rust tests
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml
+      - name: Samba log
+        if: ${{ failure() }}
+        run: sudo tail -n 80 /var/log/samba/log.smbd || true
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -45,40 +98,6 @@ jobs:
           rustup target add armv7-linux-androideabi aarch64-linux-android
           [ -d "$ANDROID_HOME/ndk/$NDK_VERSION" ] ||
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
-
-      # a real SMB server with a made-up archive; writing is off on the side of the server too
-      - name: Samba with a test share
-        run: |
-          user=$(id -un)
-          sudo apt-get update -qq
-          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient > /dev/null
-          sudo mkdir -p /srv/family && sudo chown "$user" /srv/family
-          bash rust/tests/make_share.sh /srv/family
-          password=$(openssl rand -hex 8)
-          sudo tee /etc/samba/smb.conf > /dev/null <<CONF
-          [global]
-          server role = standalone server
-          server min protocol = SMB3
-          map to guest = never
-          load printers = no
-          log level = 1
-          [Media]
-          path = /srv/family
-          read only = yes
-          valid users = $user
-          CONF
-          printf '%s\n%s\n' "$password" "$password" | sudo smbpasswd -s -a "$user"
-          sudo systemctl restart smbd
-          for i in $(seq 20); do smbclient //127.0.0.1/Media -U "$user%$password" -c ls && break; sleep 1; done
-          smbclient //127.0.0.1/Media -U "$user%$password" -c ls > /dev/null
-          echo "SMB_TEST=127.0.0.1:445:$user:$password:Media" >> "$GITHUB_ENV"
-
-      - name: Rust tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml
-      - name: Samba log
-        if: ${{ failure() }}
-        run: sudo tail -n 80 /var/log/samba/log.smbd || true
 
       - name: Rust core for the box
         id: core

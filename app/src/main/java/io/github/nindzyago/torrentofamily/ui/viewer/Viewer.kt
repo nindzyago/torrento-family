@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
-internal enum class ViewerAction { Favorite, Cover, Copy, Restart }
+internal enum class ViewerAction { Favorite, Folder, Cover, Copy, Restart }
 
 /** How long a photo stays in the show. */
 internal const val PHOTO_MS = 6_000L
@@ -55,6 +55,7 @@ internal class Viewer(
     private val services: Services,
     private val player: FamilyPlayer,
     private val leave: () -> Unit,
+    private val openFolder: (MediaItem) -> Unit,
 ) {
     private val images get() = services.images
     private val seed = Random.nextLong()
@@ -135,6 +136,13 @@ internal class Viewer(
     /** The film whose album this is; only then its cover can be chosen. */
     var film by mutableStateOf<Node?>(null)
 
+    /** The folder that is being looked through, as in Screen.Grid; null for pictures from many folders. */
+    val place: String? = when (val s = screen.source) {
+        is ViewSource.Album -> s.path
+        is ViewSource.Items -> s.place
+        ViewSource.Favorites -> null
+    }
+
     /** Started and not over: playing, paused or loading. */
     val inVideo: Boolean get() = clip != null && !stale && clip?.path == item?.path && !ended && error == null
     val positionMs: Long get() = sought ?: video.positionMs
@@ -145,6 +153,7 @@ internal class Viewer(
             val album = film
             return buildList {
                 add(ViewerAction.Favorite)
+                if (place == null) add(ViewerAction.Folder)
                 if (album != null && (!now.isVideo || album.photos == 0)) add(ViewerAction.Cover)
                 if (inVideo && now.proxy != null && (light || original)) add(ViewerAction.Copy)
                 if (inVideo && video.durationMs >= LONG_VIDEO_MS) add(ViewerAction.Restart)
@@ -209,7 +218,12 @@ internal class Viewer(
     private fun perform(action: ViewerAction) {
         val now = item ?: return
         when (action) {
-            ViewerAction.Favorite -> services.favorites.toggle(now)
+            ViewerAction.Favorite -> services.like(now)
+            ViewerAction.Folder -> {
+                closeVideo()
+                leave()
+                openFolder(now)
+            }
             ViewerAction.Cover -> film?.let { services.library.setCover(it, now) }
             ViewerAction.Copy -> {
                 // the player goes on with the other file from the same place

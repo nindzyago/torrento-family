@@ -20,7 +20,7 @@ import kotlin.math.sin
 /** Simple 24×24 icons, drawn by hand without an icon library. */
 enum class Icon {
     Mic, Play, Prev, ChevronRight, Gear, Globe, Info, Check, Heart, HeartFilled,
-    Folder, Library, All, Picture, Frame, Shuffle, Disk, Nas, Film,
+    Folder, Library, All, Picture, Frame, Shuffle, Disk, Nas, Film, Clock, Broom, Eye, EyeOff, Trash, Return,
 }
 
 @Composable
@@ -134,6 +134,38 @@ fun TvIcon(icon: Icon, color: Color, size: Dp = 20.dp, modifier: Modifier = Modi
                 line(8f, 7f, 8f, 13f)
                 line(12f, 7f, 12f, 13f)
                 drawCircle(color, 1.3f * u, p(16f, 17f))
+            }
+            Icon.Clock -> {
+                drawCircle(color, 9f * u, p(12f, 12f), style = stroke)
+                drawPath(shape(12f, 6.8f, 12f, 12f, 15.6f, 14.2f, closed = false), color, style = stroke)
+            }
+            Icon.Broom -> {
+                line(20f, 3.5f, 13.4f, 10.4f, 2.2f)
+                drawPath(shape(10.6f, 8.4f, 15.6f, 13.4f, 11.4f, 20.6f, 3.4f, 12.6f), color)
+            }
+            Icon.Eye, Icon.EyeOff -> {
+                val lid = Path().apply {
+                    moveTo(2.5f * u, 12f * u)
+                    cubicTo(6f * u, 3.8f * u, 18f * u, 3.8f * u, 21.5f * u, 12f * u)
+                    cubicTo(18f * u, 20.2f * u, 6f * u, 20.2f * u, 2.5f * u, 12f * u)
+                    close()
+                }
+                drawPath(lid, color, style = stroke)
+                drawCircle(color, 3f * u, p(12f, 12f))
+                if (icon == Icon.EyeOff) line(4f, 20f, 20f, 4f, 2.2f)
+            }
+            Icon.Trash -> {
+                line(4f, 6.5f, 20f, 6.5f)
+                line(9.5f, 3.4f, 14.5f, 3.4f)
+                drawPath(shape(6f, 6.5f, 7f, 20.5f, 17f, 20.5f, 18f, 6.5f, closed = false), color, style = stroke)
+                line(10.2f, 10.5f, 10.4f, 16.5f, 1.6f)
+                line(13.8f, 10.5f, 13.6f, 16.5f, 1.6f)
+            }
+            Icon.Return -> {
+                drawPath(shape(9f, 4.5f, 4f, 9.5f, 9f, 14.5f, closed = false), color, style = stroke)
+                line(4.5f, 9.5f, 14f, 9.5f)
+                drawArc(color, -90f, 180f, false, p(9f, 9.5f), Size(10f * u, 10f * u), style = stroke)
+                line(14f, 19.5f, 9f, 19.5f)
             }
             Icon.Film -> {
                 drawRoundRect(color, p(3f, 5f), Size(18f * u, 14f * u), CornerRadius(2f * u), style = stroke)

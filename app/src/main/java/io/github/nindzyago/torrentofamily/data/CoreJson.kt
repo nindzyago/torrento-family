@@ -138,7 +138,8 @@ internal class JsonPull(private val text: String) {
 /** What `library()` of the core says. [scanned] is unix time of the last complete walk, 0 before the first one. */
 internal class LibraryPage(val films: List<Node>, val sections: List<Node>, val scanned: Long)
 
-internal class AlbumPage(val node: Node?, val items: List<MediaItem>)
+/** [hidden]: what the user has put out of sight, not among the [items]. */
+internal data class AlbumPage(val node: Node?, val items: List<MediaItem>, val hidden: List<MediaItem> = emptyList())
 
 /** The answers of the core (design: "JSON between Rust and Kotlin") as objects, and items back as JSON. */
 internal object CoreJson {
@@ -161,28 +162,32 @@ internal object CoreJson {
         var node: Node? = null
         var kids = emptyList<Node>()
         var items = emptyList<MediaItem>()
+        var hidden = emptyList<MediaItem>()
         val p = JsonPull(text)
         p.open('{')
         while (true) when (p.key() ?: break) {
             "node" -> node = node(p)
             "kids" -> kids = nodes(p)
             "items" -> items = items(p)
+            "hidden" -> hidden = items(p)
             else -> p.skip()
         }
-        return FolderPage(node ?: throw NasException("bad", "a folder without a node"), kids, items)
+        return FolderPage(node ?: throw NasException("bad", "a folder without a node"), kids, items, hidden)
     }
 
     fun album(text: String): AlbumPage {
         var node: Node? = null
         var items = emptyList<MediaItem>()
+        var hidden = emptyList<MediaItem>()
         val p = JsonPull(text)
         p.open('{')
         while (true) when (p.key() ?: break) {
             "node" -> node = node(p)
             "items" -> items = items(p)
+            "hidden" -> hidden = items(p)
             else -> p.skip()
         }
-        return AlbumPage(node, items)
+        return AlbumPage(node, items, hidden)
     }
 
     fun hits(text: String): List<Node> {
@@ -246,7 +251,7 @@ internal object CoreJson {
         return Node(path, title.ifEmpty { path.substringAfterLast('/') }, subtitle?.ifEmpty { null }, year.takeIf { it > 0 }, photos, videos, library, folders, frames, more)
     }
 
-    private fun item(p: JsonPull): MediaItem {
+    fun item(p: JsonPull): MediaItem {
         var path = ""
         var name = ""
         var kind = Kind.Photo

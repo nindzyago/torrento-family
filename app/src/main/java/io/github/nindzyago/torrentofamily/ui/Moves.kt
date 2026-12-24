@@ -196,7 +196,7 @@ internal fun rowsPerPress(repeat: Int, rows: Int): Int = when {
 }.coerceAtMost((rows / 20).coerceAtLeast(1))
 
 /** The first row to show so that [row] is on the screen with one row above it, see [GRID_PAGE]. */
-internal fun topRow(row: Int, rows: Int): Int = (row - 1).coerceIn(0, (rows - GRID_PAGE).coerceAtLeast(0))
+internal fun topRow(row: Int, rows: Int, page: Int = GRID_PAGE): Int = (row - 1).coerceIn(0, (rows - page).coerceAtLeast(0))
 
 /** "/Media/Trips/Kenya" -> Trips, Kenya: the share itself says nothing to a viewer. */
 internal fun crumbs(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }.drop(1).map { it.removeSuffix(".fcpbundle") }

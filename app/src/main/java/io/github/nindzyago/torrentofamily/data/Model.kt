@@ -66,9 +66,15 @@ data class Node(
     }
 }
 
-data class FolderPage(val node: Node, val folders: List<Node>, val items: List<MediaItem>) {
+data class FolderPage(
+    val node: Node,
+    val folders: List<Node>,
+    val items: List<MediaItem>,
+    /** files of this folder that the user has put out of sight */
+    val hidden: List<MediaItem> = emptyList(),
+) {
     fun only(show: Show): FolderPage =
-        if (show == Show.All) this else FolderPage(node.only(show), folders.only(show), items.filter(show::has))
+        if (show == Show.All) this else FolderPage(node.only(show), folders.only(show), items.filter(show::has), hidden)
 }
 
 /** Without the folders that have nothing to [show]. */
@@ -92,4 +98,6 @@ data class LibraryState(
     /** false until something was found at least once: show the first-start screen, not an empty list */
     val known: Boolean = false,
     val signedIn: Boolean = false,
+    /** another number means that something was hidden, brought back or deleted: what is open has to be read again */
+    val edition: Int = 0,
 )

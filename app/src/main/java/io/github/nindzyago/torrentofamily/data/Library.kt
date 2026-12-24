@@ -14,9 +14,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -24,6 +26,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
@@ -34,7 +38,7 @@ import java.security.MessageDigest
  * A refused password is tried once and never again on its own: DSM blocks the address of a box that keeps trying.
  * Until the first answer of the NAS (and after a refusal) nothing else may knock on it either, see [net].
  */
-class Library(context: Context, private val settings: Settings, private val scope: CoroutineScope) {
+class Library(context: Context, private val settings: Settings, private val hidden: Hidden, private val scope: CoroutineScope) {
     private val accounts = Accounts(context)
     private val cores = File(context.noBackupFilesDir, "nas")
 
@@ -69,7 +73,7 @@ class Library(context: Context, private val settings: Settings, private val scop
     /** The last whole album: the viewer opens the one the grid has just shown. */
     @Volatile private var lastAlbum: Album? = null
 
-    private class Album(val core: Core, val path: String, val at: Long, val items: List<MediaItem>)
+    private class Album(val core: Core, val path: String, val at: Long, val page: AlbumPage)
 
     /**
      * Shows what was known last time and looks for news on the NAS. Call it on every start of the screen: a box is
@@ -176,18 +180,23 @@ class Library(context: Context, private val settings: Settings, private val scop
     }.flowOn(Dispatchers.IO)
 
     /** Everything below a folder; like [folder], the known list first. */
-    fun album(path: String): Flow<List<MediaItem>> = flow {
+    fun album(path: String): Flow<List<MediaItem>> = pages(path).map { it.items }.distinctUntilChanged()
+
+    /** As [album], with what is hidden in it. */
+    internal fun pages(path: String): Flow<AlbumPage> = flow {
         opened()
+        val edition = _state.value.edition
         val owner = core
         val last = lastAlbum?.takeIf { it.core === owner && it.path == path }
-        val cached = last?.items ?: local { FamilyCore.album(it, path, false) }?.let { CoreJson.album(it).items }
+        val cached = last?.page ?: local { FamilyCore.album(it, path, false) }?.let(CoreJson::album)
         if (cached != null) emit(cached)
         // the grid has asked the NAS a moment ago, no need for the viewer to do it again
         if (last != null && now() - last.at < FRESH_MS) return@flow
-        val found = fresh(cached != null) { FamilyCore.album(it, path, true) }?.let { CoreJson.album(it).items }
+        val found = fresh(cached != null) { FamilyCore.album(it, path, true) }?.let(CoreJson::album)
         if (found != null) {
-            if (owner != null) lastAlbum = Album(owner, path, now(), found)
-            if (found != cached) emit(found)
+            // something was hidden meanwhile: this list is of no use to the next screen
+            if (owner != null && edition == _state.value.edition) lastAlbum = Album(owner, path, now(), found)
+            if (found.items != cached?.items || found.hidden != cached.hidden) emit(found)
         } else if (cached == null) throw NasException("notfound", path)
     }.flowOn(Dispatchers.IO)
 
@@ -199,6 +208,79 @@ class Library(context: Context, private val settings: Settings, private val scop
 
     /** Makes [item] the picture of [film]; the main screen changes at once. */
     fun setCover(film: Node, item: MediaItem) = settings.update { it.copy(covers = it.covers + (film.path to item.path)) }
+
+    // ---- hiding and deleting ----
+
+    /** Puts [items] out of sight everywhere; returns when the lists are without them. The files stay as they are. */
+    suspend fun hide(items: List<MediaItem>) {
+        hidden.add(items)
+        tellCore()
+    }
+
+    suspend fun unhide(items: List<MediaItem>) {
+        hidden.remove(items.mapTo(HashSet()) { it.path })
+        tellCore()
+    }
+
+    /** Paths that are not on the NAS any more; for the other lists of the user. */
+    var onDeleted: (Set<String>) -> Unit = {}
+
+    private val _deletion = MutableStateFlow<Deletion?>(null)
+    /** Goes on when its screen is closed; the result stays until [deletionSeen]. */
+    val deletion: StateFlow<Deletion?> = _deletion
+    @Volatile private var stopDeleting = false
+
+    /** Deletes [items] from the NAS for good. Only what is hidden is ever deleted. */
+    @Synchronized
+    fun delete(items: List<MediaItem>) {
+        if (_deletion.value?.running == true) return
+        val doomed = items.filter { it.path in hidden.paths.value }
+        if (doomed.isEmpty()) return
+        stopDeleting = false
+        _deletion.value = Deletion(doomed.size)
+        scope.launch {
+            try {
+                for (portion in Deletion.portions(doomed)) {
+                    if (stopDeleting) break
+                    if (!deletePortion(portion)) break
+                }
+            } finally {
+                withContext(NonCancellable) { tellCore() }
+                _deletion.update { it?.copy(running = false, stopped = stopDeleting && it.done < it.total) }
+            }
+        }
+    }
+
+    fun stopDeletion() {
+        stopDeleting = true
+    }
+
+    fun deletionSeen() = _deletion.update { if (it?.running == true) it else null }
+
+    /** False when the NAS is gone. */
+    private suspend fun deletePortion(all: List<MediaItem>): Boolean {
+        // brought back a moment ago: not to be touched
+        val items = all.filter { it.path in hidden.paths.value }
+        _deletion.update { it?.copy(total = it.total - (all.size - items.size)) }
+        if (items.isEmpty()) return true
+        val files = JSONArray(items.map { JSONObject().put("p", it.path).put("s", it.size).put("m", it.mtime) }).toString()
+        val answers = try {
+            withContext(Dispatchers.IO) { JSONArray(net { FamilyCore.remove(it, files) }) }.let { a -> List(a.length()) { a.getString(it) } }
+        } catch (e: NasException) {
+            _deletion.update { it?.broken(e.code) }
+            return false
+        }
+        val gone = items.zip(answers).filter { it.second == Deletion.OK }.mapTo(HashSet()) { it.first.path }
+        hidden.remove(gone)
+        onDeleted(gone)
+        val away = answers.firstOrNull { it in Deletion.AWAY }
+        _deletion.update { d -> d?.plus(answers)?.let { if (away == null) it else it.broken(away) } }
+        if (away != null) failed(NasException(away, "during a deletion"))
+        return away == null
+    }
+
+    /** Bytes that are still free on the box. */
+    suspend fun freeSpace(): Long = withContext(Dispatchers.IO) { cores.parentFile?.usableSpace ?: 0L }
 
     /** Bytes of pictures kept on the box. */
     suspend fun cacheSize(): Long = withContext(Dispatchers.IO) { runCatching { local { FamilyCore.cacheSize(it) } }.getOrDefault(0L) }
@@ -417,14 +499,14 @@ class Library(context: Context, private val settings: Settings, private val scop
 
     private suspend fun followSettings() {
         var cinema = settings.choices.value.cinema
-        var last = Settings.forCore(settings.choices.value)
+        var room = settings.choices.value.cacheMb
         settings.choices.collect { choices ->
-            val text = Settings.forCore(choices)
-            val core = core
-            if (text == last || core == null) return@collect
-            last = text
-            withContext(Dispatchers.IO) { runCatching { core.call { FamilyCore.configure(it, text) } } }
-            publish(core)
+            if (core == null) return@collect
+            tellCore()
+            if (choices.cacheMb != room) {
+                room = choices.cacheMb
+                withContext(Dispatchers.IO) { runCatching { local { FamilyCore.cacheLimit(it, room) } } }
+            }
             if (choices.cinema != cinema) {
                 cinema = choices.cinema
                 // other sections became films: count them now, not in half an hour
@@ -432,6 +514,21 @@ class Library(context: Context, private val settings: Settings, private val scop
                 lock.withLock { if (_state.value.connection == Connection.Online) begin(checked = true) }
             }
         }
+    }
+
+    private val telling = Mutex()
+
+    /** Gives the core the choices and the hidden files as they are now, if it does not know them yet. */
+    private suspend fun tellCore() = telling.withLock {
+        val core = core ?: return@withLock
+        withContext(Dispatchers.IO) {
+            val text = Settings.forCore(settings.choices.value, hidden.paths.value)
+            if (text == core.told) return@withContext
+            runCatching { core.call { FamilyCore.configure(it, text) } }.onSuccess { core.told = text }
+        }
+        lastAlbum = null
+        publish(core)
+        _state.update { it.copy(edition = it.edition + 1) }
     }
 
     /**
@@ -458,14 +555,16 @@ class Library(context: Context, private val settings: Settings, private val scop
             dir.mkdirs()
         }
         val core = try {
-            Core.open(nas.config(dir.path, CACHE_MB), "/" + nas.share.trim('/'), dir)
+            Core.open(nas.config(dir.path, settings.choices.value.cacheMb), "/" + nas.share.trim('/'), dir)
         } catch (e: Throwable) {
             left(dir, delete = false)
             throw e
         }
         core.onClosed = { left(dir, delete = false) }
         try {
-            core.call { FamilyCore.configure(it, Settings.forCore(settings.choices.value)) }
+            val text = Settings.forCore(settings.choices.value, hidden.paths.value)
+            core.call { FamilyCore.configure(it, text) }
+            core.told = text
         } catch (e: Throwable) {
             core.close()
             throw e
@@ -496,8 +595,6 @@ class Library(context: Context, private val settings: Settings, private val scop
     }
 
     companion object {
-        /** How much of the box pictures may take: it has about half a gigabyte free. */
-        const val CACHE_MB = 200
         private const val WAKING_MS = 3_000L
         private const val OPEN_MS = 10_000L
         /** Parsing the whole library on every counted album would keep a slow core busy. */

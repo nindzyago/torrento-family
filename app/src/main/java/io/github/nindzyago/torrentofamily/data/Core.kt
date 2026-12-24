@@ -64,6 +64,8 @@ internal class Core private constructor(
 ) {
     /** Called after the native side is gone. */
     @Volatile var onClosed: () -> Unit = {}
+    /** What it was told last by FamilyCore.configure. */
+    @Volatile var told: String? = null
 
     val users = UseCount {
         FamilyCore.close(handle)

@@ -3,6 +3,7 @@ package io.github.nindzyago.torrentofamily.data
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** What the photo frame shows. */
@@ -28,6 +29,14 @@ enum class Split {
     Switch,
 }
 
+/** The screen on which a folder is cleaned up. */
+enum class CleanupLook {
+    /** the whole folder, with what goes away dimmed */
+    Marks,
+    /** what stays on the left, what goes away on the right */
+    Halves,
+}
+
 data class UserChoices(
     /** section path -> shown on the main screen; a missing section is decided by the core */
     val cinema: Map<String, Boolean> = emptyMap(),
@@ -35,6 +44,11 @@ data class UserChoices(
     val covers: Map<String, String> = emptyMap(),
     val frame: FrameSettings = FrameSettings(),
     val split: Split = Split.Tiles,
+    val cleanup: CleanupLook = CleanupLook.Marks,
+    /** a clean-up deletes at once instead of hiding */
+    val deleteAtOnce: Boolean = false,
+    /** how much of the box small copies of the pictures may take */
+    val cacheMb: Int = Settings.CACHE_MB,
 )
 
 /** The user's choices, kept in SharedPreferences as one JSON text. */
@@ -62,11 +76,14 @@ class Settings(context: Context) {
     companion object {
         private const val KEY = "choices"
         val SECONDS = listOf(5, 8, 12, 20, 30)
+        const val CACHE_MB = 200
+        val CACHE_SIZES = listOf(100, 200, 300, 500, 1000, 2000)
 
         /** The part of the choices the core needs, see FamilyCore.configure. */
-        fun forCore(c: UserChoices): String = JSONObject()
+        fun forCore(c: UserChoices, hidden: Set<String>): String = JSONObject()
             .put("cinema", JSONObject(c.cinema))
             .put("covers", JSONObject(c.covers))
+            .put("hidden", JSONArray(hidden))
             .toString()
 
         internal fun write(c: UserChoices): String = JSONObject()
@@ -81,6 +98,9 @@ class Settings(context: Context) {
                 .put("seconds", c.frame.seconds)
                 .put("clock", c.frame.clock))
             .put("split", c.split.name)
+            .put("cleanup", c.cleanup.name)
+            .put("deleteAtOnce", c.deleteAtOnce)
+            .put("cacheMb", c.cacheMb)
             .toString()
 
         internal fun read(text: String?): UserChoices {
@@ -100,6 +120,9 @@ class Settings(context: Context) {
                     clock = frame.optBoolean("clock", true),
                 ),
                 split = Split.entries.firstOrNull { it.name == json.optString("split") } ?: Split.Tiles,
+                cleanup = CleanupLook.entries.firstOrNull { it.name == json.optString("cleanup") } ?: CleanupLook.Marks,
+                deleteAtOnce = json.optBoolean("deleteAtOnce"),
+                cacheMb = json.optInt("cacheMb").takeIf { it in CACHE_SIZES } ?: CACHE_MB,
             )
         }
     }

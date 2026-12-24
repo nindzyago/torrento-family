@@ -43,8 +43,11 @@ internal class BackStack(root: Screen) : Nav {
             Screen.Settings -> SettingsState()
             is Screen.Folders -> FoldersState()
             is Screen.Inside -> InsideState()
-            is Screen.Grid -> GridState(screen.show)
+            is Screen.Grid -> GridState(screen.show, screen.start)
             Screen.FavoritesGrid -> GridState()
+            Screen.History -> HistoryState()
+            is Screen.Cleanup -> CleanupState()
+            is Screen.HiddenGrid -> HiddenState(screen.delete)
             else -> null
         }
     }
@@ -99,7 +102,7 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
     LaunchedEffect(signedIn) {
         if (!signedIn) stack.reset(Screen.Setup) else if (stack.top.screen == Screen.Setup) stack.reset(Screen.Cinema)
     }
-    val hearts = remember(services) { Hearts(services.favorites) }
+    val hearts = remember(services) { Hearts(services) }
     val liked by services.favorites.paths.collectAsState()
     val split = services.settings.choices.collectAsState().value.split
     val chosen by services.settings.show.collectAsState()
@@ -128,6 +131,9 @@ private fun OpenScreen(place: BackStack.Place, stack: BackStack) {
         is Screen.Inside -> InsideScreen(screen.path, place.state as InsideState, stack)
         is Screen.Grid -> GridScreen(screen, place.state as GridState, stack)
         Screen.FavoritesGrid -> FavoritesScreen(place.state as GridState, stack)
+        Screen.History -> HistoryScreen(place.state as HistoryState, stack)
+        is Screen.Cleanup -> CleanupScreen(screen, place.state as CleanupState, stack)
+        is Screen.HiddenGrid -> HiddenScreen(screen, place.state as HiddenState, stack)
         Screen.Settings -> SettingsScreen(place.state as SettingsState, stack)
         Screen.Voice -> VoiceScreen(stack, place.query)
         Screen.Frame -> FrameScreen(onExit = stack::back)

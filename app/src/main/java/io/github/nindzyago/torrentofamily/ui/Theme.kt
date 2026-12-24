@@ -17,6 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,8 +49,11 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
+import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.media.Loading
 import io.github.nindzyago.torrentofamily.media.NasTile
+import kotlinx.coroutines.delay
 
 /** Palette of Torrento Drive with the family's accent, sky; green and yellow only for the state of the NAS. */
 internal object Palette {
@@ -189,6 +198,8 @@ internal fun PictureTile(
     focused: Boolean,
     modifier: Modifier = Modifier,
     liked: Boolean = item != null && item.path in LocalLiked.current,
+    /** the sign of a tile that has no picture yet */
+    empty: Icon? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     Box(
@@ -214,10 +225,53 @@ internal fun PictureTile(
             if (item != null) {
                 NasTile(item, Modifier.fillMaxSize())
                 if (item.isVideo) VideoMark(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            } else if (empty != null) {
+                TvIcon(empty, NoPicture, 30.dp, Modifier.align(Alignment.Center))
             }
             content()
             if (liked) HeartMark(Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
+    }
+}
+
+private val NoPicture = Color(0x40FFFFFF)
+
+/** Stands on a tile while its picture is on the way; crossed out when there is none to be had. */
+@Composable
+internal fun PictureSign(video: Boolean, missing: Boolean, modifier: Modifier = Modifier) {
+    TvIcon(
+        if (video) Icon.Film else Icon.Picture, NoPicture, 30.dp,
+        modifier.drawBehind {
+            val r = size.width / 24
+            if (missing) drawLine(NoPicture, Offset(-r, size.height + r), Offset(size.width + r, -r), 2 * r)
+            // three dots under it: wait
+            else for (i in -1..1) drawCircle(NoPicture, 1.5f * r, Offset(size.width / 2 + i * 6 * r, size.height + 5 * r))
+        },
+    )
+}
+
+/** How many of the pictures on the screen have come; seen only when it takes longer than a moment. */
+@Composable
+internal fun BoxScope.LoadingBar() {
+    val services = LocalServices.current
+    val loading by services.images.loading.collectAsState()
+    val online = services.library.state.collectAsState().value.connection == Connection.Online
+    val busy = loading != null && online
+    var seen by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf(Loading(0, 1)) }
+    loading?.let { last = it }
+    LaunchedEffect(busy) {
+        delay(if (busy) 350 else 250)
+        seen = busy
+    }
+    if (!seen) return
+    Row(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).background(Color(0xF2262A36), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProgressLine(last.done.toFloat() / last.total, Modifier.size(160.dp, 5.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.loading_pictures, grouped(last.done), grouped(last.total)), fontSize = Type.Caption, color = Palette.Text, maxLines = 1)
     }
 }
 
