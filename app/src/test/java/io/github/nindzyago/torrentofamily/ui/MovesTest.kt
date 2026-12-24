@@ -95,6 +95,9 @@ class MovesTest {
         val none = GridParts(pictures = 0, folders = 1, buttons = 5, home = 3)
         assertEquals("nothing of this kind, but the switch is there", GridPlace(button = 3), above(GridPlace(folder = 0), RemoteKey.Up, none))
         assertEquals(GridPlace(button = 3), placeInGrid(GridPlace(button = 3), none))
+        val bare = none.copy(firstButton = 2)
+        assertEquals("nothing to play: only the switch is left", GridPlace(button = 2), above(GridPlace(button = 2), RemoteKey.Left, bare))
+        assertEquals(GridPlace(button = 2), placeInGrid(GridPlace(button = 0), bare))
     }
 
     @Test fun `a heart taken off moves the highlight to what is left`() {

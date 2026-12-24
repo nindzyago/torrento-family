@@ -116,6 +116,8 @@ internal data class GridParts(
     /** videos in a row of their own */
     val videos: Int = 0,
     val buttons: Int = if (pictures == null || pictures > 0) 2 else 0,
+    /** with nothing to play only the switch is left of the buttons */
+    val firstButton: Int = 0,
     /** the button to land on from below */
     val home: Int = 0,
     /** the video to land on */
@@ -129,7 +131,7 @@ internal data class GridParts(
 internal fun placeInGrid(was: GridPlace, parts: GridParts): GridPlace = when {
     was.folder >= 0 && parts.folders > 0 -> GridPlace(folder = was.folder.coerceAtMost(parts.folders - 1))
     was.video >= 0 && parts.videos > 0 -> GridPlace(video = was.video.coerceAtMost(parts.videos - 1))
-    was.button >= 0 && parts.buttons > 0 -> GridPlace(button = was.button.coerceAtMost(parts.buttons - 1))
+    was.button >= 0 && parts.buttons > 0 -> GridPlace(button = was.button.coerceIn(parts.firstButton, parts.buttons - 1))
     parts.pictures == null -> GridPlace(button = 0)
     parts.pictures == 0 && parts.folders > 0 -> GridPlace(folder = 0)
     else -> GridPlace()
@@ -146,7 +148,7 @@ internal fun aboveGrid(parts: GridParts): GridPlace = when {
 /** The buttons, the folders and the row of videos above the pictures. */
 internal fun moveAboveGrid(at: GridPlace, key: RemoteKey, repeat: Int, parts: GridParts): GridPlace {
     fun along(by: Int) = when {
-        at.button >= 0 -> GridPlace(button = (at.button + by).coerceIn(0, parts.buttons - 1))
+        at.button >= 0 -> GridPlace(button = (at.button + by).coerceIn(parts.firstButton, parts.buttons - 1))
         at.folder >= 0 -> GridPlace(folder = (at.folder + by).coerceIn(0, parts.folders - 1))
         else -> GridPlace(video = (at.video + by * tilesPerPress(repeat, parts.videos)).coerceIn(0, parts.videos - 1))
     }

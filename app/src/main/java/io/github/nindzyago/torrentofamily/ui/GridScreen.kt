@@ -127,6 +127,8 @@ internal class GridState(show: Show = Show.All) : ReturnTo {
 
     val pictures: List<MediaItem>? get() = listing?.grid(mode)
     val shelf: List<MediaItem> get() = listing?.shelf(mode).orEmpty()
+    /** Only folders and the switch are on the screen. */
+    val nothingToPlay get() = pictures?.isEmpty() == true && shelf.isEmpty()
     val hasSwitch: Boolean
         get() {
             val all = listing ?: return false
@@ -151,7 +153,7 @@ internal class GridState(show: Show = Show.All) : ReturnTo {
 
     fun parts(folders: List<Node>): GridParts {
         val buttons = if (hasSwitch) SWITCH + Show.entries.size else if (listing == null || listing?.items?.isNotEmpty() == true) SWITCH else 0
-        return GridParts(pictures?.size, folders.size, shelf.size, buttons, home = if (hasSwitch) SWITCH + mode.show.ordinal else PLAY, lastVideo = video)
+        return GridParts(pictures?.size, folders.size, shelf.size, buttons, firstButton = if (hasSwitch && nothingToPlay) SWITCH else PLAY, home = if (hasSwitch) SWITCH + mode.show.ordinal else PLAY, lastVideo = video)
     }
 
     /** Where the highlight is with the [folders] there are now. */
@@ -332,8 +334,6 @@ private fun Pictures(
         val at = state.place(folders)
         val lit = state.lit(at)
         val mode = state.mode
-        // only folders and the switch are on the screen: there is nothing to play
-        val none = state.pictures?.isEmpty() == true && state.shelf.isEmpty()
         // on two shelves the viewer goes through the one it was started from
         val show = if (!mode.shelves || lit == null) mode.show else if (lit.isVideo) Show.Videos else Show.Photos
         when (key) {
@@ -343,7 +343,7 @@ private fun Pictures(
                     state.go(at, folders)
                     nav.open(Screen.Viewer(ViewSource.Album(folders[at.folder].path), folders[at.folder].title, null, play = true, show = everywhere))
                 }
-                none -> Unit
+                state.nothingToPlay -> Unit
                 else -> view(at, lit, show, play = true)
             }
             RemoteKey.Ok -> when {
@@ -356,7 +356,7 @@ private fun Pictures(
                     val chosen = Show.entries[at.button - SWITCH]
                     if (state.pick(chosen)) settings.show(chosen)
                 }
-                none -> Unit
+                state.nothingToPlay -> Unit
                 at.button >= 0 -> view(at, null, show, play = true, shuffle = at.button == SHUFFLE)
                 else -> view(at, lit, show, play = false)
             }
@@ -434,8 +434,10 @@ private fun BoxScope.Heading(title: String, connection: Connection, state: GridS
     if (button != null && listing?.items?.isEmpty() != true) {
         val sides = if (switch) 14.dp else 18.dp
         Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 30.dp), horizontalArrangement = Arrangement.spacedBy(if (switch) 10.dp else ButtonGap)) {
-            Pill(stringResource(if (switch) R.string.play_all_short else R.string.play_all), button == PLAY, icon = Icon.Play, sides = sides)
-            Pill(stringResource(R.string.play_shuffled), button == SHUFFLE, icon = Icon.Shuffle, sides = sides)
+            if (!state.nothingToPlay) {
+                Pill(stringResource(if (switch) R.string.play_all_short else R.string.play_all), button == PLAY, icon = Icon.Play, sides = sides)
+                Pill(stringResource(R.string.play_shuffled), button == SHUFFLE, icon = Icon.Shuffle, sides = sides)
+            }
             if (switch) {
                 Spacer(Modifier.width(4.dp))
                 Show.entries.forEach { Pill(stringResource(it.label), button == SWITCH + it.ordinal, sides = sides, selected = it == state.mode.show) }
