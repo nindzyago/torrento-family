@@ -1,5 +1,9 @@
 package io.github.nindzyago.torrentofamily.data
 
+import java.time.Month
+import java.time.format.TextStyle
+import java.util.Locale
+
 enum class Kind { Photo, Video }
 
 /** What to show of a folder, in the order of the switch. */
@@ -33,7 +37,7 @@ data class MediaItem(
 data class Node(
     val path: String,
     val title: String,
-    /** "апрель 2026" */
+    /** "апрель 2026", as the core writes it; [dates] is for the screen */
     val subtitle: String? = null,
     val year: Int? = null,
     /** -1 while not counted yet */
@@ -48,6 +52,15 @@ data class Node(
     /** 0 when it is not known; films only */
     val month: Int = 0,
 ) {
+    /** [subtitle] in the language of the app; null when the title says it already. */
+    fun dates(locale: Locale = Locale.getDefault()): String? {
+        val text = subtitle?.takeIf { !title.contains(it, ignoreCase = true) } ?: return null
+        val month = MONTHS.indexOf(text.substringBefore(' ')) + 1
+        if (month == 0 || locale.language == "ru") return text
+        val name = Month.of(month).getDisplayName(TextStyle.FULL, locale) + " " + text.substringAfter(' ')
+        return name.takeIf { !title.contains(it, ignoreCase = true) }
+    }
+
     val total get() = if (photos < 0 || videos < 0) -1 else photos + videos
 
     /** Whether there may be anything to [show] in it: what is not counted yet may have it. */
@@ -67,6 +80,11 @@ data class Node(
 
     companion object {
         const val FRAMES = 7
+
+        /** The months as the core writes them. */
+        private val MONTHS = listOf(
+            "январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
+        )
     }
 }
 

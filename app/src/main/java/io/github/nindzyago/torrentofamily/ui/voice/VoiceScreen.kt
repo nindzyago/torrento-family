@@ -140,7 +140,7 @@ private fun Found(text: String, hits: List<Node>, onAgain: () -> Unit, onOpen: (
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Text(node.title, fontSize = Type.Title, fontWeight = FontWeight.SemiBold, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            listOfNotNull(node.subtitle ?: node.year?.toString(), countsText(node.photos, node.videos)).joinToString(", "),
+                            listOfNotNull(if (node.subtitle == null) node.year?.toString() else node.dates(), countsText(node.photos, node.videos)).joinToString(", "),
                             fontSize = Type.Caption, color = Palette.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

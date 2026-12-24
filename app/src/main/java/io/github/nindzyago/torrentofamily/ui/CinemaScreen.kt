@@ -294,7 +294,7 @@ private fun Films(
     val title = film?.title ?: stringResource(R.string.all_folders)
     val about = when {
         film != null -> listOfNotNull(
-            film.subtitle?.takeIf { !film.title.contains(it, ignoreCase = true) },
+            film.dates(),
             countsText(film.photos, film.videos),
         ).joinToString(", ")
         section != null -> section.title + ", " + countsText(section.photos, section.videos)

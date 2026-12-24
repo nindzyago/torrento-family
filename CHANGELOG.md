@@ -8,6 +8,7 @@
   stick. Trips from all sources are shown together, and in the folders each source has a line of its own.
 - When one source is away, the others work as usual.
 - The present login of the NAS, favourites, history and small pictures stay after the update.
+- Months are in English in the English version.
 
 ## 0.5.0
 

@@ -144,7 +144,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
         !failed && folder.page != null && node != null && row != null && row.kind != FolderRow.Kind.Loose && hearts.toggle(whole ?: folder.page?.node ?: node)
 
     val about = if (row == null || node == null) "" else listOfNotNull(
-        if (row.kind == FolderRow.Kind.Folder) node.subtitle?.takeIf { !node.title.contains(it, ignoreCase = true) } else rowTitle(row),
+        if (row.kind == FolderRow.Kind.Folder) node.dates() else rowTitle(row),
         countsText(node.photos, node.videos),
     ).joinToString(", ")
     // the share has a name of its own, which says nothing here

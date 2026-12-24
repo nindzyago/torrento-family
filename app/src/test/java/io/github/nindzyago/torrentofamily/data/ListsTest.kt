@@ -3,6 +3,7 @@ package io.github.nindzyago.torrentofamily.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import java.util.Locale
 
 class ListsTest {
     private fun item(path: String) = MediaItem(path, path.substringAfterLast('/'), Kind.Photo, 1, 2)
@@ -15,6 +16,18 @@ class ListsTest {
         )
         assertEquals(visits, History.decode(History.encode(visits)))
         assertEquals(emptyList<Visit>(), History.decode("[]"))
+    }
+
+    @Test
+    fun `months are in the language of the app`() {
+        val russian = Locale.forLanguageTag("ru")
+        val node = Node("/Media/A", "A", subtitle = "февраль 2025")
+        assertEquals("February 2025", node.dates(Locale.ENGLISH))
+        assertEquals("февраль 2025", node.dates(russian))
+        assertEquals("2023–2025", node.copy(subtitle = "2023–2025").dates(Locale.ENGLISH))
+        assertEquals(null, node.copy(title = "Февраль 2025").dates(russian))
+        assertEquals(null, node.copy(title = "Trip, February 2025").dates(Locale.ENGLISH))
+        assertEquals(null, node.copy(subtitle = null).dates(russian))
     }
 
     @Test
