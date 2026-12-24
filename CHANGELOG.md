@@ -2,6 +2,13 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.6.0
+
+- **Several sources.** One more NAS can be connected, a folder inside a shared folder, a folder on the box or on a USB
+  stick. Trips from all sources are shown together, and in the folders each source has a line of its own.
+- When one source is away, the others work as usual.
+- The present login of the NAS, favourites, history and small pictures stay after the update.
+
 ## 0.5.0
 
 - **Clean-up of a folder.** Give hearts to what should stay, press **Clean-up** and the rest is hidden.

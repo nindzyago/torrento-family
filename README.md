@@ -18,6 +18,7 @@ boxes with 2 GB of memory.
 - **Favourites**: hold OK on a photo, a video or a folder. They say where a picture is from and open its folder.
 - **Clean-up**: give hearts to the best of a folder and hide the rest. Hidden files can be brought back, or deleted
   in a separate step.
+- **Several sources** together: more than one NAS, network folders, a folder on the box or on a USB stick.
 - **Recent** folders, a **photo frame** (also as a screensaver) and **voice search** by the name of a trip.
 - **Careful with the archive.** The app does not write, move or rename anything on the NAS. The one thing it can do is
   delete files that you have hidden yourself, after a question. Favourites, covers and small pictures are kept on the box.
@@ -55,6 +56,17 @@ On a Synology: **Control Panel → User & Group → Create**, then choose the sh
 - **Read only** is enough for everything, including hiding files.
 - **Read/Write** is needed only if you want to delete hidden files from the TV. Turn on the recycle bin of the shared
   folder first (**Control Panel → Shared Folder → Edit**), and have a second copy of the archive.
+
+## More sources
+
+**Settings → Sources** connects one more NAS or network folder, and also a folder on the box or on a USB stick.
+
+- The field “Shared folder” also takes a folder inside of it: `Public/Photos`.
+- Android asks once for access to the photos on the box and on sticks. Such files usually cannot be deleted from the
+  app: Android does not allow it.
+- When a stick is pulled out, its trips stay in the list, and the pictures come back together with it.
+- Files from **Google Drive** can be shown through the NAS: a Synology can keep a copy of a Google Drive folder (the
+  package Cloud Sync), and then it is an ordinary folder.
 
 ## Cleaning up a folder
 
