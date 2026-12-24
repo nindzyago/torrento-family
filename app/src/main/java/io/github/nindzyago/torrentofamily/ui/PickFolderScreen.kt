@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import androidx.activity.compose.LocalActivity
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -69,10 +71,11 @@ internal fun mediaAccess(): MediaAccess {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var allowed by remember { mutableStateOf(context.maySeeMedia()) }
+    var asked by remember { mutableLongStateOf(0L) }
     val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         allowed = context.maySeeMedia()
-        // refused for good, maybe long ago: Android has answered by itself
-        if (!allowed && activity != null && MEDIA_PERMISSIONS.none(activity::shouldShowRequestPermissionRationale)) {
+        // refused for good, maybe long ago: Android has answered by itself, faster than any person
+        if (!allowed && activity != null && SystemClock.elapsedRealtime() - asked < BY_ITSELF_MS) {
             val settings = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             runCatching { activity.startActivity(settings) }
         }
@@ -84,8 +87,13 @@ internal fun mediaAccess(): MediaAccess {
             allowed = context.maySeeMedia()
         }
     }
-    return MediaAccess(allowed) { question.launch(MEDIA_PERMISSIONS) }
+    return MediaAccess(allowed) {
+        asked = SystemClock.elapsedRealtime()
+        question.launch(MEDIA_PERMISSIONS)
+    }
 }
+
+private const val BY_ITSELF_MS = 600L
 
 private fun Context.maySeeMedia() = MEDIA_PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
