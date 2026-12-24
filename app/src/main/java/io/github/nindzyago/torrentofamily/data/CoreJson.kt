@@ -228,6 +228,7 @@ internal object CoreJson {
         var library = false
         var folders = false
         var frames = emptyList<MediaItem>()
+        var more = emptyList<MediaItem>()
         p.open('{')
         while (true) when (p.key() ?: break) {
             "p" -> path = p.string()
@@ -239,9 +240,10 @@ internal object CoreJson {
             "lib" -> library = p.bool()
             "kids" -> folders = p.bool()
             "f" -> frames = items(p)
+            "o" -> more = items(p)
             else -> p.skip()
         }
-        return Node(path, title.ifEmpty { path.substringAfterLast('/') }, subtitle?.ifEmpty { null }, year.takeIf { it > 0 }, photos, videos, library, folders, frames)
+        return Node(path, title.ifEmpty { path.substringAfterLast('/') }, subtitle?.ifEmpty { null }, year.takeIf { it > 0 }, photos, videos, library, folders, frames, more)
     }
 
     private fun item(p: JsonPull): MediaItem {
@@ -290,4 +292,5 @@ internal object CoreJson {
         .put("lib", node.isLibrary)
         .put("kids", node.hasFolders)
         .put("f", JSONArray(node.frames.map(::write)))
+        .put("o", JSONArray(node.more.map(::write)))
 }

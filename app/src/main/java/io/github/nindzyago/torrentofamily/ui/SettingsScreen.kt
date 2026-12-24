@@ -53,6 +53,8 @@ import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.FrameSource
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.Settings
+import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.Split
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,6 +62,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class SettingsSection(val label: Int, val icon: Icon) {
     Films(R.string.settings_films, Icon.Film),
+    Split(R.string.settings_split, Icon.Picture),
     Frame(R.string.header_frame, Icon.Frame),
     Storage(R.string.settings_storage, Icon.Disk),
     Nas(R.string.settings_nas, Icon.Nas),
@@ -100,6 +103,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
                 ) {
                     when (state.section) {
                         SettingsSection.Films -> FilmsSection()
+                        SettingsSection.Split -> SplitSection()
                         SettingsSection.Frame -> FrameSection()
                         SettingsSection.Storage -> StorageSection()
                         SettingsSection.Nas -> NasSection(nav)
@@ -166,14 +170,17 @@ private fun SwitchRow(title: String, on: Boolean, onToggle: () -> Unit) {
 
 /** One of several. */
 @Composable
-private fun RadioRow(title: String, selected: Boolean, onClick: () -> Unit) {
+private fun RadioRow(title: String, selected: Boolean, hint: String? = null, onClick: () -> Unit) {
     TvCard(onClick, Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(18.dp).border(2.dp, if (selected) Palette.Accent else Palette.Muted, CircleShape), contentAlignment = Alignment.Center) {
                 if (selected) Box(Modifier.size(8.dp).background(Palette.Accent, CircleShape))
             }
             Spacer(Modifier.width(16.dp))
-            Text(title, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column {
+                Text(title, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (hint != null) Text(hint, fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+            }
         }
     }
 }
@@ -190,6 +197,27 @@ private fun FilmsSection() {
         // what the user has not decided, the core has: films are there or not
         val on = choices.cinema[section.path] ?: remember(section.path, library.films) { library.films.any { it.path.startsWith(section.path + "/") } }
         SwitchRow(section.title, on) { services.settings.update { it.copy(cinema = it.cinema + (section.path to !on)) } }
+    }
+}
+
+/** How photos and videos are kept apart: all the ways there are, to try them out. */
+@Composable
+private fun SplitSection() {
+    val settings = LocalServices.current.settings
+    val choices by settings.choices.collectAsState()
+    SectionHeader(stringResource(R.string.split_title), stringResource(R.string.split_hint))
+    Split.entries.forEach { split ->
+        val (title, hint) = when (split) {
+            Split.Tiles -> R.string.split_tiles to R.string.split_tiles_hint
+            Split.Shelves -> R.string.split_shelves to R.string.split_shelves_hint
+            Split.Switch -> R.string.split_switch to R.string.split_switch_hint
+        }
+        RadioRow(stringResource(title), choices.split == split, stringResource(hint)) {
+            if (choices.split != split) {
+                settings.show(Show.All)
+                settings.update { it.copy(split = split) }
+            }
+        }
     }
 }
 

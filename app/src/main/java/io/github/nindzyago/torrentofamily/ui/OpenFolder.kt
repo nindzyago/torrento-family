@@ -54,10 +54,11 @@ internal class OpenFolder {
 
     /**
      * A folder the walk has not reached yet has neither numbers nor pictures: looks inside when the highlight stays on
-     * it. Returns [node] with what is known by now.
+     * it. Returns the folder with the path [path] with what is known by now.
      */
     @Composable
-    fun looked(node: Node?): Node? {
+    fun looked(path: String?): Node? {
+        val node = if (path == null) null else page?.folders?.firstOrNull { it.path == path }
         val library = LocalServices.current.library
         var seen by remember(node?.path) { mutableStateOf<FolderPage?>(null) }
         LaunchedEffect(node?.path, node?.frames.isNullOrEmpty()) {
@@ -80,6 +81,7 @@ internal fun Node.with(inside: FolderPage?): Node {
     val counts = if (total < 0 && inside.node.total >= 0) inside.node else this
     return copy(
         photos = counts.photos, videos = counts.videos, hasFolders = inside.node.hasFolders,
+        more = more.ifEmpty { inside.node.more },
         frames = frames.ifEmpty { inside.node.frames.ifEmpty { inside.items.take(FILM_FRAMES) } },
     )
 }

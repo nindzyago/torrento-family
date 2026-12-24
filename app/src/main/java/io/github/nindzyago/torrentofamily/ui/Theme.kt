@@ -157,24 +157,25 @@ internal fun TvButton(
 
 /**
  * A button without a focus of its own, for the screens that move their highlight themselves (see [RemoteSurface]):
- * [focused] says whether the highlight is on it.
+ * [focused] says whether the highlight is on it, [selected] that it is the chosen one of several. Without [text] only the
+ * icon is seen.
  */
 @Composable
-internal fun Pill(text: String, focused: Boolean, modifier: Modifier = Modifier, icon: Icon? = null, sides: Dp = 18.dp) {
-    val content = if (focused) Palette.OnAccent else Palette.Text
+internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier, icon: Icon? = null, sides: Dp = 18.dp, selected: Boolean = false) {
+    val content = if (focused) Palette.OnAccent else if (selected) Palette.Bg else Palette.Text
     Row(
         modifier
             .height(36.dp)
             .then(if (focused) Modifier.graphicsLayer { scaleX = FocusScale; scaleY = FocusScale } else Modifier)
-            .background(if (focused) Palette.Accent else Palette.Glass, RoundedCornerShape(50))
+            .background(if (focused) Palette.Accent else if (selected) Palette.Text else Palette.Glass, RoundedCornerShape(50))
             .padding(horizontal = sides),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             TvIcon(icon, content, 16.dp)
-            Spacer(Modifier.width(8.dp))
+            if (text != null) Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = content, maxLines = 1, softWrap = false)
+        if (text != null) Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = content, maxLines = 1, softWrap = false)
     }
 }
 

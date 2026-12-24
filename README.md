@@ -8,6 +8,8 @@ boxes with 2 GB of memory.
 **Русская версия: [README.ru.md](README.ru.md)**
 
 - **Cinema.** One trip fills the screen: ↑↓ another trip, ←→ another picture of it, OK opens it.
+- **Photos and videos apart**, in the way you like: two tiles and a switch in the album, two shelves on one
+  screen, or one switch for the whole app (Settings, Photos and videos).
 - **Folders** as they are on the NAS: a catalogue to walk through, and OK shows what is in a folder as
   films again. Grids stay quick with thousands of files.
   Final Cut libraries open as albums of their original clips.

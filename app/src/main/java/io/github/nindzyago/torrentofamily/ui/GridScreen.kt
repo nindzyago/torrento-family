@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +48,9 @@ import io.github.nindzyago.torrentofamily.core.NasException
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
+import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.Split
+import io.github.nindzyago.torrentofamily.data.only
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,58 +67,138 @@ internal const val LOOSE = "loose:"
 /** How long a folder of the favourites waits for its numbers. */
 private const val FOLDER_MS = 5_000L
 
-/** The pictures of a grid with their numbers, counted once and not on the main thread. */
-internal class Listing private constructor(val items: List<MediaItem>, val photos: Int, val videos: Int) {
+/** What a grid shows of its list: [shelves] is a row of videos above the photos. */
+internal data class GridMode(val show: Show, val shelves: Boolean = false)
+
+/** The pictures of a grid with their numbers, sorted out once and not on the main thread. */
+internal class Listing private constructor(val items: List<MediaItem>, val photoItems: List<MediaItem>, val videoItems: List<MediaItem>) {
+    val photos get() = photoItems.size
+    val videos get() = videoItems.size
+    val both get() = photos > 0 && videos > 0
+
+    /** The pictures in the columns. */
+    fun grid(mode: GridMode): List<MediaItem> = when {
+        mode.shelves || mode.show == Show.Photos -> photoItems
+        mode.show == Show.Videos -> videoItems
+        else -> items
+    }
+
+    /** The videos in the row above them. */
+    fun shelf(mode: GridMode): List<MediaItem> = if (mode.shelves) videoItems else emptyList()
+
     companion object {
         /** A path that comes twice would crash the grid, which tells its tiles apart by it. */
         fun of(all: List<MediaItem>): Listing {
             val items = all.distinctBy { it.path }
-            val videos = items.count { it.isVideo }
-            return Listing(items, items.size - videos, videos)
+            val (videos, photos) = items.partition { it.isVideo }
+            return Listing(items, photos, videos)
         }
     }
 }
 
-internal class GridState : ReturnTo {
+/** What to show of [listing] by the user's choice: [picked] is the switch of this album, [everywhere] the one of the whole app. */
+internal fun gridMode(split: Split, picked: Show, everywhere: Show, listing: Listing?): GridMode = when (split) {
+    // an album of one kind has no switch, so nothing may be hidden in it
+    Split.Tiles -> GridMode(if (listing == null || listing.both) picked else Show.All)
+    Split.Shelves -> GridMode(Show.All, shelves = listing != null && listing.both)
+    Split.Switch -> GridMode(everywhere)
+}
+
+/** The buttons above the grid; the switch comes after them, so that they keep their numbers without it. */
+private const val PLAY = 0
+private const val SHUFFLE = 1
+private const val SWITCH = 2
+
+internal class GridState(show: Show = Show.All) : ReturnTo {
     var listing by mutableStateOf<Listing?>(null)
     var index by mutableIntStateOf(0)
-    /** The highlighted button above the grid, or -1. */
-    var button by mutableIntStateOf(-1)
-    /** The highlighted one of the folders above the pictures, or -1; only favourites have them. */
-    var folder by mutableIntStateOf(-1)
-    /** Its path: a heart given or taken inside it moves the others. */
+    /** The highlight when it is not on a picture, see [GridPlace]. */
+    private var above by mutableStateOf(GridPlace())
+    /** The path of the highlighted folder: a heart given or taken inside it moves the others. */
     private var folderKey by mutableStateOf<String?>(null)
+    /** The video of the row the highlight was on last. */
+    var video by mutableIntStateOf(0)
+        private set
+
+    private var picked by mutableStateOf(show)
+    private var split by mutableStateOf(Split.Tiles)
+    private var everywhere by mutableStateOf(Show.All)
+    val mode get() = gridMode(split, picked, everywhere, listing)
+
+    val pictures: List<MediaItem>? get() = listing?.grid(mode)
+    val shelf: List<MediaItem> get() = listing?.shelf(mode).orEmpty()
+    val hasSwitch: Boolean
+        get() {
+            val all = listing ?: return false
+            return split == Split.Tiles && all.both || split == Split.Switch && all.items.isNotEmpty()
+        }
+
+    /** Where the viewer was left while the list had not come yet. */
+    private var wanted: MediaItem? = null
+
+    /** The choice of the user as it is now; for the composition, before anything is read from here. */
+    fun rules(split: Split, everywhere: Show) {
+        if (this.split != split) this.split = split
+        if (this.everywhere != everywhere) this.everywhere = everywhere
+    }
+
+    /** The switch of this album; true when it is the one of the whole app that has to be moved. */
+    fun pick(show: Show): Boolean {
+        index = 0
+        if (split != Split.Switch) picked = show
+        return split == Split.Switch
+    }
+
+    fun parts(folders: List<Node>): GridParts {
+        val buttons = if (hasSwitch) SWITCH + Show.entries.size else if (listing == null || listing?.items?.isNotEmpty() == true) SWITCH else 0
+        return GridParts(pictures?.size, folders.size, shelf.size, buttons, home = if (hasSwitch) SWITCH + mode.show.ordinal else PLAY, lastVideo = video)
+    }
 
     /** Where the highlight is with the [folders] there are now. */
     fun place(folders: List<Node>): GridPlace {
-        val at = if (folder < 0) -1 else folders.whereIs(folderKey, folder) { it.path }
-        return placeInGrid(button, at, folders.size, listing?.items?.size)
+        val at = above
+        return placeInGrid(if (at.folder < 0) at else GridPlace(folder = folders.whereIs(folderKey, at.folder) { it.path }), parts(folders))
     }
 
     fun go(to: GridPlace, folders: List<Node>) {
-        button = to.button
-        folder = to.folder
+        above = to
         folderKey = folders.getOrNull(to.folder)?.path
+        if (to.video >= 0) video = to.video
     }
 
-    /** Where the viewer was left while the list had not come yet. */
-    private var wanted: String? = null
+    /** The picture or the video under the highlight. */
+    fun lit(place: GridPlace): MediaItem? =
+        if (place.video >= 0) shelf.getOrNull(place.video) else if (place.onPicture) pictures?.getOrNull(index) else null
 
     /** Puts a new list in the place of the old one; the picture under the highlight stays there, if the highlight is on one. */
     suspend fun show(all: List<MediaItem>) {
         val fresh = withContext(Dispatchers.Default) { Listing.of(all) }
-        val key = wanted ?: if (button < 0 && folder < 0) listing?.items?.getOrNull(index)?.path else null
+        val back = wanted
         wanted = null
-        index = fresh.items.whereIs(key, index) { it.path }.coerceAtLeast(0)
+        val picture = if (above.onPicture) pictures?.getOrNull(index)?.path else null
+        val clip = shelf.getOrNull(video)?.path
         listing = fresh
+        index = pictures.orEmpty().whereIs(picture, index) { it.path }.coerceAtLeast(0)
+        video = shelf.whereIs(clip, video) { it.path }.coerceAtLeast(0)
+        if (back != null) returned(back)
     }
 
     override fun returned(item: MediaItem) {
         // the viewer was started from a folder: the highlight stays on it
-        if (folder >= 0) return
-        button = -1
-        val items = listing?.items
-        if (items == null) wanted = item.path else index = items.whereIs(item.path, index) { it.path }.coerceAtLeast(0)
+        if (above.folder >= 0) return
+        if (listing == null) {
+            wanted = item
+            above = GridPlace()
+            return
+        }
+        val inShelf = shelf.indexOfFirst { it.path == item.path }
+        if (inShelf >= 0) {
+            video = inShelf
+            above = GridPlace(video = inShelf)
+        } else {
+            above = GridPlace()
+            index = pictures.orEmpty().whereIs(item.path, index) { it.path }.coerceAtLeast(0)
+        }
     }
 }
 
@@ -170,9 +254,11 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
     val items by services.favorites.items.collectAsState()
     val folders by services.favorites.folders.collectAsState()
     val connection = services.library.state.collectAsState().value.connection
+    val show = LocalShow.current
+    val seen = remember(folders, show) { folders.map { it.only(show) } }
     LaunchedEffect(items) { state.show(items) }
     LaunchedEffect(Unit) {
-        if (state.listing == null && state.button < 0 && folders.isNotEmpty()) state.go(GridPlace(folder = 0), folders)
+        if (state.listing == null && folders.isNotEmpty()) state.go(GridPlace(folder = 0), folders)
         // numbers and pictures of the folders as they are now; the first answer is the one kept on the box
         folders.forEach { f ->
             try {
@@ -183,13 +269,11 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
         }
     }
     val nothing = Trouble(stringResource(R.string.favorites_empty), stringResource(R.string.favorites_empty_hint), stringResource(R.string.back), nav::back)
-    Pictures(stringResource(R.string.header_favorites), connection, state, { ViewSource.Favorites }, null, nothing, nav, folders)
+    Pictures(stringResource(R.string.header_favorites), connection, state, { ViewSource.Favorites }, null, nothing, nav, seen)
 }
 
 /** Shown instead of the grid; [button] is the only thing to press. */
 private class Trouble(val title: String, val text: String, val button: String, val press: () -> Unit)
-
-private val Buttons = listOf(R.string.play_all, R.string.play_shuffled)
 
 @Composable
 private fun Pictures(
@@ -202,17 +286,27 @@ private fun Pictures(
     nav: Nav,
     folders: List<Node> = emptyList(),
 ) {
+    val everywhere = LocalShow.current
+    state.rules(LocalSplit.current, everywhere)
+    val settings = LocalServices.current.settings
     val listing = state.listing
-    val instead = trouble ?: nothing.takeIf { listing != null && listing.items.isEmpty() && folders.isEmpty() }
+    // there are pictures, but not of the kind the whole app shows now
+    val hidden = Trouble(
+        stringResource(if (everywhere == Show.All) R.string.album_empty else everywhere.nothing), stringResource(R.string.no_kind_hint), stringResource(R.string.show_everything),
+    ) { settings.show(Show.All) }
+    val instead = trouble ?: when {
+        listing == null || folders.isNotEmpty() || state.pictures?.isNotEmpty() == true || state.shelf.isNotEmpty() -> null
+        listing.items.isEmpty() -> nothing
+        else -> hidden
+    }
     // while the list is on its way the viewer can already be started: it waits for the same list
     val place = state.place(folders)
-    val button = place.button
     val hearts = LocalHearts.current
 
-    fun view(at: GridPlace, start: String?, play: Boolean, shuffle: Boolean = false) {
+    fun view(at: GridPlace, start: MediaItem?, show: Show, play: Boolean, shuffle: Boolean = false) {
         // a folder that is gone must not hold the highlight when the viewer comes back
         state.go(at, folders)
-        nav.open(Screen.Viewer(source(), title, start, play, shuffle))
+        nav.open(Screen.Viewer(source(), title, start?.path, play, shuffle, show))
     }
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
@@ -224,127 +318,180 @@ private fun Pictures(
             if (key == RemoteKey.Ok) instead.press()
             return true
         }
-        val items = state.listing?.items
         val at = state.place(folders)
+        val lit = state.lit(at)
+        val mode = state.mode
+        // on two shelves the viewer goes through the one it was started from
+        val show = if (!mode.shelves || lit == null) mode.show else if (lit.isVideo) Show.Videos else Show.Photos
         when (key) {
             RemoteKey.Play, RemoteKey.PlayPause -> when {
                 repeat > 0 -> Unit
                 at.folder >= 0 -> {
                     state.go(at, folders)
-                    nav.open(Screen.Viewer(ViewSource.Album(folders[at.folder].path), folders[at.folder].title, null, play = true))
+                    nav.open(Screen.Viewer(ViewSource.Album(folders[at.folder].path), folders[at.folder].title, null, play = true, show = everywhere))
                 }
-                else -> view(at, if (at.button >= 0) null else items?.getOrNull(state.index)?.path, play = true)
+                else -> view(at, lit, show, play = true)
             }
             RemoteKey.Ok -> when {
                 at.folder >= 0 -> {
                     state.go(at, folders)
                     nav.open(screenOf(folders[at.folder]))
                 }
-                at.button >= 0 -> view(at, null, play = true, shuffle = at.button == 1)
-                else -> view(at, items?.getOrNull(state.index)?.path, play = false)
-            }
-            RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down, RemoteKey.Next, RemoteKey.Previous ->
-                if (at.button >= 0 || at.folder >= 0) {
-                    state.go(moveAboveGrid(at, key, repeat, folders.size, items?.size ?: 0), folders)
-                } else {
-                    val to = moveInGrid(state.index, items?.size ?: 0, key, repeat)
-                    if (to != TO_BUTTONS) state.index = to
-                    else state.go(if (folders.isEmpty()) GridPlace(button = 0) else GridPlace(folder = 0), folders)
+                at.button >= SWITCH -> {
+                    state.go(at, folders)
+                    val chosen = Show.entries[at.button - SWITCH]
+                    if (state.pick(chosen)) settings.show(chosen)
                 }
+                at.button >= 0 -> view(at, null, show, play = true, shuffle = at.button == SHUFFLE)
+                else -> view(at, lit, show, play = false)
+            }
+            RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down, RemoteKey.Next, RemoteKey.Previous -> {
+                val parts = state.parts(folders)
+                if (!at.onPicture) {
+                    state.go(moveAboveGrid(at, key, repeat, parts), folders)
+                } else {
+                    val to = moveInGrid(state.index, parts.pictures ?: 0, key, repeat)
+                    if (to != TO_BUTTONS) state.index = to else state.go(aboveGrid(parts), folders)
+                }
+            }
             else -> return false
         }
         return true
     }
 
     fun onHold(): Boolean {
-        val items = state.listing?.items ?: return false
+        if (state.listing == null || instead != null) return false
         val at = state.place(folders)
-        return when {
-            instead != null || at.button >= 0 -> false
-            at.folder >= 0 -> hearts.toggle(folders[at.folder])
-            else -> items.getOrNull(state.index)?.let { hearts.toggle(it) } ?: false
-        }
+        // of a folder only the path matters here: it has its heart, so it can only lose it
+        return if (at.folder >= 0) hearts.toggle(folders[at.folder]) else state.lit(at)?.let { hearts.toggle(it) } ?: false
     }
 
+    val pictures = state.pictures
+    val position = when {
+        listing == null -> null
+        place.video >= 0 -> stringResource(R.string.position, grouped(place.video + 1), grouped(state.shelf.size))
+        place.onPicture -> stringResource(R.string.position, grouped(state.index + 1), grouped(pictures?.size ?: 0))
+        else -> null
+    }
     val label = when {
         instead != null -> instead.title + ". " + instead.button
         place.folder >= 0 -> folders[place.folder].title
-        button >= 0 -> stringResource(Buttons[button])
-        else -> stringResource(R.string.position, grouped(state.index + 1), grouped(listing?.items?.size ?: 0))
+        place.button >= SWITCH -> stringResource(Show.entries[place.button - SWITCH].label)
+        place.button >= 0 -> stringResource(if (place.button == PLAY) R.string.play_all else R.string.play_shuffled)
+        else -> position.orEmpty()
     }
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
         if (instead != null) {
             Message(instead.title, instead.text, instead.button, true)
         } else {
-            if (listing == null) EmptyPlaces() else Tiles(listing, state, folders, place)
-            Rail(state)
+            if (pictures == null) EmptyPlaces() else Tiles(pictures, state.shelf, state, folders, place)
+            Rail(state.index, pictures?.size ?: 0)
         }
-        Heading(title, connection, state, if (instead != null) null else button, onPicture = place.folder < 0 && button < 0)
+        Heading(title, connection, state, if (instead != null) null else place.button, position)
     }
 }
 
+/** [button]: the highlighted one, -1 for none; null when there is something else instead of the grid. */
 @Composable
-private fun BoxScope.Heading(title: String, connection: Connection, state: GridState, button: Int?, onPicture: Boolean) {
+private fun BoxScope.Heading(title: String, connection: Connection, state: GridState, button: Int?, position: String?) {
     val listing = state.listing
+    val switch = button != null && state.hasSwitch
     Text(
         title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.offset(ScreenGutter, 20.dp).width(500.dp),
+        modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (switch) 330.dp else 500.dp),
     )
     val note = connectionText(connection)
     val below = Modifier.offset(ScreenGutter, 58.dp)
     when {
         note != null -> ConnectionNote(note, below)
         button != null -> {
-            val counts = if (listing == null) stringResource(R.string.opening) else countsText(listing.photos, listing.videos)
-            val position = if (listing == null || !onPicture) null else stringResource(R.string.position, grouped(state.index + 1), grouped(listing.items.size))
+            val show = state.mode.show
+            val counts = if (listing == null) stringResource(R.string.opening)
+            else countsText(if (show == Show.Videos) 0 else listing.photos, if (show == Show.Photos) 0 else listing.videos)
             Text(
                 listOfNotNull(counts, position).joinToString(", "),
-                fontSize = 16.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = below.width(520.dp),
+                fontSize = 16.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = below.width(if (switch) 330.dp else 520.dp),
             )
         }
     }
-    if (button != null && listing?.items?.isEmpty() != true) Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 30.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
-        Buttons.forEachIndexed { i, text -> Pill(stringResource(text), i == button, icon = if (i == 0) Icon.Play else Icon.Shuffle) }
+    if (button != null && listing?.items?.isEmpty() != true) {
+        val sides = if (switch) 14.dp else 18.dp
+        Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 30.dp), horizontalArrangement = Arrangement.spacedBy(if (switch) 10.dp else ButtonGap)) {
+            Pill(stringResource(if (switch) R.string.play_all_short else R.string.play_all), button == PLAY, icon = Icon.Play, sides = sides)
+            Pill(stringResource(R.string.play_shuffled), button == SHUFFLE, icon = Icon.Shuffle, sides = sides)
+            if (switch) {
+                Spacer(Modifier.width(4.dp))
+                Show.entries.forEach { Pill(stringResource(it.label), button == SWITCH + it.ordinal, sides = sides, selected = it == state.mode.show) }
+            }
+        }
     }
 }
 
 private const val ROW = 101f
 
-/**
- * The grid itself. It is moved by hand: the highlight is a number, and the row it is in is brought to the second place on
- * the screen. So 21 000 pictures cost as much as the thirty that are drawn.
- */
-@Composable
-private fun Tiles(listing: Listing, state: GridState, folders: List<Node>, place: GridPlace) {
-    val pictures = listing.items
-    val rows = (pictures.size - 1) / GRID_COLUMNS + 1
-    /** The folders are one more item in front of the pictures, as wide as the grid. */
-    val shelf = if (folders.isEmpty()) 0 else 1
-    val picturesLit = rememberUpdatedState(place.folder < 0 && place.button < 0)
-    val top by remember(rows, state, shelf) {
-        derivedStateOf {
-            val row = state.index / GRID_COLUMNS
-            // under the folders two rows fit; from the third one on they give way
-            if (shelf == 0) topRow(row, rows) else if (picturesLit.value) (row - 1).coerceAtLeast(0) else 0
+/** A row of the folders or of the videos with its name, and the space below it. */
+private const val SHELF = 140
+private const val SHELF_STEP = SHELF + 10f
+/** The name of the pictures under such rows. */
+private const val PART = 28
+private const val PART_STEP = PART + 10f
+
+/** What stands above the pictures in the grid: [shelves] rows and, when there are pictures under them, their name. */
+private class Heads(val shelves: Int, pictures: Int) {
+    val count = if (shelves > 0 && pictures > 0) shelves + 1 else shelves
+
+    /** From the top of the grid to the [item] of it, in dp. */
+    fun offsetOf(item: Int): Float =
+        if (item < count) item * SHELF_STEP
+        else shelves * SHELF_STEP + (if (count > shelves) PART_STEP else 0f) + (item - count) / GRID_COLUMNS * ROW
+
+    /** The item to stand at the top while the highlight is on the picture [index]. */
+    fun topFor(index: Int, rows: Int): Int {
+        val row = index / GRID_COLUMNS
+        return when {
+            shelves == 0 -> topRow(row, rows) * GRID_COLUMNS
+            // under one row of tiles two rows of pictures fit; from the third one on it gives way
+            row < 2 -> shelves - 1
+            else -> count + (row - 1) * GRID_COLUMNS
         }
     }
-    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = if (top == 0) 0 else top * GRID_COLUMNS + shelf)
-    val rowPx = with(LocalDensity.current) { ROW.dp.toPx() }
-    val shelfPx = with(LocalDensity.current) { if (shelf == 0) 0f else (SHELF + 10).dp.toPx() }
-    LaunchedEffect(top, listing, shelf) {
-        val first = grid.firstVisibleItemIndex
-        val now = (if (first < shelf) 0f else shelfPx + (first - shelf) / GRID_COLUMNS * rowPx) + grid.firstVisibleItemScrollOffset
-        val by = (if (top == 0) 0f else shelfPx + top * rowPx) - now
+}
+
+/**
+ * The grid itself. It is moved by hand: the highlight is a number, and the row it is in is brought to the second place on
+ * the screen. So 21 000 pictures cost as much as the thirty that are drawn. [videos] are the row above the pictures.
+ */
+@Composable
+private fun Tiles(pictures: List<MediaItem>, videos: List<MediaItem>, state: GridState, folders: List<Node>, place: GridPlace) {
+    val rows = (pictures.size - 1) / GRID_COLUMNS + 1
+    val shelves = (if (folders.isEmpty()) 0 else 1) + (if (videos.isEmpty()) 0 else 1)
+    val heads = remember(shelves, pictures.isEmpty()) { Heads(shelves, pictures.size) }
+    val picturesLit = rememberUpdatedState(place.onPicture)
+    val top by remember(rows, state, heads) {
+        // the highlight above the pictures: everything that is there fits on the screen
+        derivedStateOf { if (picturesLit.value || heads.shelves == 0) heads.topFor(state.index, rows) else 0 }
+    }
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = top)
+    val density = LocalDensity.current
+    LaunchedEffect(top, pictures, heads) {
+        val step = with(density) { ROW.dp.toPx() }
+        val now = with(density) { heads.offsetOf(grid.firstVisibleItemIndex).dp.toPx() } + grid.firstVisibleItemScrollOffset
+        val by = with(density) { heads.offsetOf(top).dp.toPx() } - now
         // each press turns the running movement towards a new place; when the key is held and it lags behind, it jumps
-        if (abs(by) > 3.5f * rowPx) grid.scrollToItem(if (top == 0) 0 else top * GRID_COLUMNS + shelf) else if (abs(by) >= 1f) grid.animateScrollBy(by, tween(120))
+        if (abs(by) > 3.5f * step) grid.scrollToItem(top) else if (abs(by) >= 1f) grid.animateScrollBy(by, tween(120))
     }
     // when the highlight rests, the next screens are fetched, so that going on down shows pictures and not empty places
     val images = LocalServices.current.images
-    LaunchedEffect(top, listing) {
+    LaunchedEffect(top, pictures) {
         delay(400)
-        val from = (top + GRID_PAGE) * GRID_COLUMNS
+        val from = (top - heads.count).coerceAtLeast(0) + GRID_PAGE * GRID_COLUMNS
         images.prefetch(pictures.subList(from.coerceAtMost(pictures.size), (from + 3 * GRID_PAGE * GRID_COLUMNS).coerceAtMost(pictures.size)))
+    }
+    LaunchedEffect(state.video, videos) {
+        delay(400)
+        val from = (state.video + 1).coerceAtMost(videos.size)
+        images.prefetch(videos.subList(from, (from + 2 * SHELF_TILES).coerceAtMost(videos.size)))
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_COLUMNS),
@@ -355,7 +502,27 @@ private fun Tiles(listing: Listing, state: GridState, folders: List<Node>, place
         horizontalArrangement = Arrangement.spacedBy(9.6.dp),
         userScrollEnabled = false,
     ) {
-        if (shelf > 0) item(key = "folders", span = { GridItemSpan(maxLineSpan) }, contentType = 1) { Shelf(folders, place.folder, pictures.size) }
+        val wide: (LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
+        if (folders.isNotEmpty()) item(key = "folders", span = wide, contentType = 1) {
+            Shelf(stringResource(R.string.part_folders, grouped(folders.size)), folders, place.folder.coerceAtLeast(0)) { i, folder, tile ->
+                PictureTile(folder.frames.firstOrNull(), i == place.folder, tile, liked = false) {
+                    Box(Modifier.fillMaxSize().background(TileShade))
+                    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TvIcon(Icon.Folder, Color.White, 16.dp)
+                        Spacer(Modifier.width(7.dp))
+                        Text(folder.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        // the row stays where it was left while the highlight is on the photos
+        if (videos.isNotEmpty()) item(key = "videos", span = wide, contentType = 1) {
+            Shelf(stringResource(R.string.part_videos, grouped(videos.size)), videos, state.video) { i, video, tile -> PictureTile(video, i == place.video, tile) }
+        }
+        if (heads.count > heads.shelves) item(key = "pictures", span = wide, contentType = 2) {
+            val kind = if (pictures.none { it.isVideo }) R.string.part_photos else if (pictures.all { it.isVideo }) R.string.part_videos else R.string.part_items
+            PartTitle(stringResource(kind, grouped(pictures.size)), Modifier.height(PART.dp).padding(top = 2.dp))
+        }
         items(pictures.size, key = { pictures[it].path }, contentType = { 0 }) { i ->
             // only the two tiles between which the highlight moves are drawn again
             val focused by remember(i, state) { derivedStateOf { state.index == i && picturesLit.value } }
@@ -364,26 +531,15 @@ private fun Tiles(listing: Listing, state: GridState, folders: List<Node>, place
     }
 }
 
-private const val SHELF = 178
-
-/** The folders of the favourites; the names of both parts stand above them. */
+/** A row of large tiles with its name; with more of them than places it moves along with [at]. */
 @Composable
-private fun Shelf(folders: List<Node>, lit: Int, pictures: Int) {
+private fun <T> Shelf(name: String, all: List<T>, at: Int, tile: @Composable (Int, T, Modifier) -> Unit) {
     Box(Modifier.fillMaxWidth().height(SHELF.dp)) {
-        PartTitle(stringResource(R.string.part_folders, grouped(folders.size)), Modifier)
-        // more folders than places: the row moves along
-        val shift = (lit - 3).coerceAtLeast(0)
-        folders.drop(shift).take(4).forEachIndexed { i, folder ->
-            PictureTile(folder.frames.firstOrNull(), i + shift == lit, Modifier.offset((i * 218.6f).dp, 28.dp).size(208.dp, 112.dp), liked = false) {
-                Box(Modifier.fillMaxSize().background(TileShade))
-                Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TvIcon(Icon.Folder, Color.White, 16.dp)
-                    Spacer(Modifier.width(7.dp))
-                    Text(folder.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+        PartTitle(name, Modifier)
+        val shift = (at - (SHELF_TILES - 1)).coerceIn(0, (all.size - SHELF_TILES).coerceAtLeast(0))
+        for (i in shift until (shift + SHELF_TILES).coerceAtMost(all.size)) {
+            tile(i, all[i], Modifier.offset(((i - shift) * 218.6f).dp, 28.dp).size(208.dp, 112.dp))
         }
-        if (pictures > 0) PartTitle(stringResource(R.string.part_items, grouped(pictures)), Modifier.offset(y = 152.dp))
     }
 }
 
@@ -406,12 +562,11 @@ private fun EmptyPlaces() {
 
 /** How far into the album the highlight is. */
 @Composable
-private fun BoxScope.Rail(state: GridState) {
-    val count = state.listing?.items?.size ?: 0
+private fun BoxScope.Rail(index: Int, count: Int) {
     if (count <= GRID_COLUMNS * GRID_PAGE) return
     val length = 540 - 140 - 70
     Box(Modifier.align(Alignment.TopEnd).offset((-20).dp, 140.dp).size(3.dp, length.dp).background(Color(0x24FFFFFF), RoundedCornerShape(50)))
-    val part = state.index / (count - 1f)
+    val part = index / (count - 1f)
     Box(
         Modifier
             .align(Alignment.TopEnd)

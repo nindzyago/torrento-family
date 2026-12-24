@@ -55,23 +55,54 @@ class MovesTest {
         assertEquals(0, inside(CinemaSpot(page = 2), RemoteKey.Down).page)
     }
 
+    private fun above(at: GridPlace, key: RemoteKey, parts: GridParts, repeat: Int = 0) = moveAboveGrid(at, key, repeat, parts)
+
     @Test fun `favourites go from the buttons to the folders to the pictures and back`() {
-        val button = GridPlace(button = 1)
-        val folder = moveAboveGrid(button, RemoteKey.Down, 0, folders = 3, pictures = 9)
-        assertEquals(GridPlace(folder = 0), folder)
-        assertEquals(GridPlace(folder = 2), moveAboveGrid(GridPlace(folder = 2), RemoteKey.Right, 0, folders = 3, pictures = 9))
-        assertEquals(GridPlace(), moveAboveGrid(folder, RemoteKey.Down, 0, folders = 3, pictures = 9))
-        assertEquals("nothing below", folder, moveAboveGrid(folder, RemoteKey.Down, 0, folders = 3, pictures = 0))
-        assertEquals(GridPlace(button = 0), moveAboveGrid(folder, RemoteKey.Up, 0, folders = 3, pictures = 9))
-        assertEquals("no buttons without pictures", folder, moveAboveGrid(folder, RemoteKey.Up, 0, folders = 3, pictures = 0))
-        assertEquals("an album has no folders here", GridPlace(), moveAboveGrid(GridPlace(button = 0), RemoteKey.Down, 0, folders = 0, pictures = 9))
+        val parts = GridParts(pictures = 9, folders = 3)
+        val folder = GridPlace(folder = 0)
+        assertEquals(folder, above(GridPlace(button = 1), RemoteKey.Down, parts))
+        assertEquals(GridPlace(folder = 2), above(GridPlace(folder = 2), RemoteKey.Right, parts))
+        assertEquals(GridPlace(), above(folder, RemoteKey.Down, parts))
+        assertEquals("nothing below", folder, above(folder, RemoteKey.Down, GridParts(pictures = 0, folders = 3)))
+        assertEquals(GridPlace(button = 0), above(folder, RemoteKey.Up, parts))
+        assertEquals("no buttons without pictures", folder, above(folder, RemoteKey.Up, GridParts(pictures = 0, folders = 3)))
+        assertEquals("an album has no folders here", GridPlace(), above(GridPlace(button = 0), RemoteKey.Down, GridParts(pictures = 9)))
+        assertEquals(folder, aboveGrid(parts))
+    }
+
+    @Test fun `two shelves - buttons, folders, videos, photos`() {
+        val parts = GridParts(pictures = 9, folders = 2, videos = 800, lastVideo = 7)
+        val down = generateSequence(GridPlace(button = 0)) { above(it, RemoteKey.Down, parts) }.take(4).toList()
+        assertEquals(listOf(GridPlace(button = 0), GridPlace(folder = 0), GridPlace(video = 7), GridPlace()), down)
+        assertEquals(GridPlace(video = 7), aboveGrid(parts))
+        assertEquals(GridPlace(folder = 0), above(GridPlace(video = 7), RemoteKey.Up, parts))
+        assertEquals(GridPlace(button = 0), above(GridPlace(video = 7), RemoteKey.Up, parts.copy(folders = 0)))
+        assertEquals("a held key stops at the videos", GridPlace(video = 7), above(GridPlace(video = 7), RemoteKey.Down, parts, repeat = 3))
+        assertEquals(GridPlace(video = 0), above(GridPlace(video = 0), RemoteKey.Left, parts))
+        assertEquals(GridPlace(video = 799), above(GridPlace(video = 799), RemoteKey.Right, parts, repeat = 90))
+        assertEquals("a screen at a time", GridPlace(video = 11), above(GridPlace(video = 7), RemoteKey.Next, parts))
+        assertTrue(above(GridPlace(video = 7), RemoteKey.Right, parts, repeat = 90).video > 8)
+        assertEquals("a short row never speeds up", 1, tilesPerPress(90, 30))
+        assertEquals("the row has become shorter", GridPlace(video = 1), above(GridPlace(button = 0), RemoteKey.Down, GridParts(pictures = 9, videos = 2, lastVideo = 7)))
+    }
+
+    @Test fun `up from the pictures leads to the chosen side of the switch`() {
+        val parts = GridParts(pictures = 9, buttons = 5, home = 3)
+        assertEquals(GridPlace(button = 3), aboveGrid(parts))
+        assertEquals(GridPlace(button = 4), above(GridPlace(button = 4), RemoteKey.Right, parts))
+        assertEquals(GridPlace(button = 2), above(GridPlace(button = 3), RemoteKey.Left, parts))
+        assertEquals("the switch is gone", GridPlace(button = 1), placeInGrid(GridPlace(button = 4), GridParts(pictures = 9)))
+        val none = GridParts(pictures = 0, folders = 1, buttons = 5, home = 3)
+        assertEquals("nothing of this kind, but the switch is there", GridPlace(button = 3), above(GridPlace(folder = 0), RemoteKey.Up, none))
+        assertEquals(GridPlace(button = 3), placeInGrid(GridPlace(button = 3), none))
     }
 
     @Test fun `a heart taken off moves the highlight to what is left`() {
-        assertEquals(GridPlace(folder = 1), placeInGrid(-1, 2, folders = 2, pictures = 5))
-        assertEquals(GridPlace(), placeInGrid(-1, 0, folders = 0, pictures = 5))
-        assertEquals(GridPlace(folder = 0), placeInGrid(-1, -1, folders = 2, pictures = 0))
-        assertEquals("the list is on its way", GridPlace(button = 0), placeInGrid(-1, -1, folders = 0, pictures = null))
+        assertEquals(GridPlace(folder = 1), placeInGrid(GridPlace(folder = 2), GridParts(pictures = 5, folders = 2)))
+        assertEquals(GridPlace(), placeInGrid(GridPlace(folder = 0), GridParts(pictures = 5)))
+        assertEquals(GridPlace(folder = 0), placeInGrid(GridPlace(), GridParts(pictures = 0, folders = 2)))
+        assertEquals(GridPlace(), placeInGrid(GridPlace(video = 3), GridParts(pictures = 5)))
+        assertEquals("the list is on its way", GridPlace(button = 0), placeInGrid(GridPlace(), GridParts(pictures = null)))
     }
 
     @Test fun `grid moves by rows and keeps the column`() {

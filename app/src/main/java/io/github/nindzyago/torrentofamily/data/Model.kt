@@ -2,6 +2,13 @@ package io.github.nindzyago.torrentofamily.data
 
 enum class Kind { Photo, Video }
 
+/** What to show of a folder, in the order of the switch. */
+enum class Show {
+    Photos, Videos, All;
+
+    fun has(item: MediaItem): Boolean = this == All || item.isVideo == (this == Videos)
+}
+
 /** A photo or a video on the NAS. */
 data class MediaItem(
     val path: String,
@@ -34,11 +41,38 @@ data class Node(
     val hasFolders: Boolean = false,
     /** up to 7 pictures that show what is inside; the first is the cover */
     val frames: List<MediaItem> = emptyList(),
+    /** with these there are up to 7 photos and up to 7 videos, for looking at one kind alone */
+    val more: List<MediaItem> = emptyList(),
 ) {
     val total get() = if (photos < 0 || videos < 0) -1 else photos + videos
+
+    /** Whether there may be anything to [show] in it: what is not counted yet may have it. */
+    fun has(show: Show): Boolean = total < 0 || show == Show.All || (if (show == Show.Photos) photos else videos) > 0
+
+    /** The folder as if it had nothing else in it. */
+    fun only(show: Show): Node {
+        if (show == Show.All) return this
+        val known = total >= 0
+        return copy(
+            photos = if (known && show == Show.Videos) 0 else photos,
+            videos = if (known && show == Show.Photos) 0 else videos,
+            frames = (frames + more).filter(show::has).take(FRAMES),
+            more = emptyList(),
+        )
+    }
+
+    companion object {
+        const val FRAMES = 7
+    }
 }
 
-data class FolderPage(val node: Node, val folders: List<Node>, val items: List<MediaItem>)
+data class FolderPage(val node: Node, val folders: List<Node>, val items: List<MediaItem>) {
+    fun only(show: Show): FolderPage =
+        if (show == Show.All) this else FolderPage(node.only(show), folders.only(show), items.filter(show::has))
+}
+
+/** Without the folders that have nothing to [show]. */
+fun List<Node>.only(show: Show): List<Node> = if (show == Show.All) this else filter { it.has(show) }.map { it.only(show) }
 
 sealed interface Connection {
     data object Unknown : Connection

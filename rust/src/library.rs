@@ -41,6 +41,9 @@ pub struct Node {
     pub kids: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub f: Vec<Item>,
+    /// more of them for looking at photos or videos alone, see scan::more_frames
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub o: Vec<Item>,
 }
 
 impl Node {
@@ -997,6 +1000,7 @@ fn dressed(st: &mut State, key: &str) -> Node {
     }
     if let Some((_, Some(item))) = &known.cover {
         node.f.retain(|f| f.p != item.p);
+        node.o.retain(|f| f.p != item.p);
         node.f.insert(0, item.clone());
         node.f.truncate(FRAMES);
     }
@@ -1054,6 +1058,7 @@ fn describe(tree: &Tree, path: &str, items: &[Item]) -> Node {
     let key = kinds::key(path);
     let kids = folder && tree.dirs.get(&key).is_some_and(|d| d.dirs().any(|r| !scan::is_dvd_dir(&r.name) && worth_opening(tree, &key, &r.name)));
     let videos = items.iter().filter(|i| i.video()).count();
+    let frames = scan::frames(items, FRAMES);
     Node {
         p: path.to_string(),
         n: names::title(name),
@@ -1063,6 +1068,7 @@ fn describe(tree: &Tree, path: &str, items: &[Item]) -> Node {
         vi: videos as i32,
         lib: kinds::is_bundle(name),
         kids,
-        f: scan::frames(items, FRAMES),
+        o: scan::more_frames(items, &frames, FRAMES),
+        f: frames,
     }
 }

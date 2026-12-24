@@ -225,6 +225,27 @@ fn a_folder_with_nothing_to_see_is_not_a_folder_inside() {
 }
 
 #[test]
+fn an_album_has_enough_pictures_of_either_kind() {
+    let photos: Vec<String> = (0..20).map(|i| format!("/Media/Поездки/Куба/P_{i}.jpg")).collect();
+    let videos: Vec<String> = (0..20).map(|i| format!("/Media/Поездки/Куба/V_{i}.mp4")).collect();
+    let mut all: Vec<(&str, u64)> = photos.iter().chain(&videos).map(|p| (p.as_str(), 3 << 20)).collect();
+    all.push(("/Media/Поездки/Фото/P_1.jpg", 9));
+    let l = library(&Mem::new(&all), None);
+    l.refresh(QUIET).unwrap();
+    let node = |p: &str| page(l.folder_json(p, false)).unwrap()["node"].clone();
+    let cuba = node("/Media/Поездки/Куба");
+    let (f, o) = (names(&cuba["f"]), names(&cuba["o"]));
+    let both: Vec<&str> = f.iter().chain(&o).copied().collect();
+    let count = |c: char| both.iter().filter(|n| n.starts_with(c)).count();
+    assert_eq!((f.len(), count('P'), count('V')), (7, 7, 7), "{both:?}");
+    let mut once = both.clone();
+    once.sort_unstable();
+    once.dedup();
+    assert_eq!(once.len(), both.len(), "none of them twice");
+    assert!(node("/Media/Поездки/Фото")["o"].is_null(), "one kind needs nothing more");
+}
+
+#[test]
 fn settings() {
     let fs = small();
     let dir = temp("settings");

@@ -16,6 +16,7 @@ import io.github.nindzyago.torrentofamily.core.NasException
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
+import io.github.nindzyago.torrentofamily.data.Show
 import io.github.nindzyago.torrentofamily.media.FamilyPlayer
 import io.github.nindzyago.torrentofamily.media.VideoError
 import io.github.nindzyago.torrentofamily.media.VideoPhase
@@ -262,7 +263,7 @@ internal class Viewer(
     private fun pressed(): List<MediaItem> {
         val start = screen.start ?: return emptyList()
         val near = when (val s = screen.source) {
-            is ViewSource.Album -> services.library.state.value.films.firstOrNull { it.path == s.path }?.frames.orEmpty()
+            is ViewSource.Album -> services.library.state.value.films.firstOrNull { it.path == s.path }?.let { it.frames + it.more }.orEmpty()
             ViewSource.Favorites -> services.favorites.items.value
             is ViewSource.Items -> s.items
         }
@@ -278,7 +279,8 @@ internal class Viewer(
             is ViewSource.Items -> flowOf(s.items)
         }
         try {
-            lists.collect { list ->
+            lists.collect { all ->
+                val list = if (screen.show == Show.All) all else withContext(Dispatchers.Default) { all.filter(screen.show::has) }
                 take(if (screen.shuffle) withContext(Dispatchers.Default) { shuffled(list, seed, screen.start) } else list)
             }
         } catch (e: NasException) {

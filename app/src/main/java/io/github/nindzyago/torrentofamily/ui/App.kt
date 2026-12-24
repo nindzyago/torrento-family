@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.Split
 import io.github.nindzyago.torrentofamily.ui.frame.FrameScreen
 import io.github.nindzyago.torrentofamily.ui.viewer.ViewerScreen
 import io.github.nindzyago.torrentofamily.ui.voice.VoiceScreen
@@ -41,7 +43,8 @@ internal class BackStack(root: Screen) : Nav {
             Screen.Settings -> SettingsState()
             is Screen.Folders -> FoldersState()
             is Screen.Inside -> InsideState()
-            is Screen.Grid, Screen.FavoritesGrid -> GridState()
+            is Screen.Grid -> GridState(screen.show)
+            Screen.FavoritesGrid -> GridState()
             else -> null
         }
     }
@@ -98,7 +101,12 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
     }
     val hearts = remember(services) { Hearts(services.favorites) }
     val liked by services.favorites.paths.collectAsState()
-    CompositionLocalProvider(LocalServices provides services, LocalHearts provides hearts, LocalLiked provides liked) {
+    val split = services.settings.choices.collectAsState().value.split
+    val chosen by services.settings.show.collectAsState()
+    CompositionLocalProvider(
+        LocalServices provides services, LocalHearts provides hearts, LocalLiked provides liked,
+        LocalSplit provides split, LocalShow provides if (split == Split.Switch) chosen else Show.All,
+    ) {
         MaterialTheme(colorScheme = darkColorScheme(primary = Palette.Accent, background = Palette.Bg, surface = Palette.Surface)) {
             // screens handle Back as a key; this is for boxes and remotes that send it in another way
             BackHandler { stack.back() }

@@ -1,6 +1,7 @@
 package io.github.nindzyago.torrentofamily.ui
 
 import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.data.Node
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 
 /*
@@ -66,7 +67,7 @@ internal fun withGuest(frames: List<MediaItem>, slot: Int, guest: MediaItem?): L
 }
 
 /** Pictures of a film in the row, with one place left for the way to all of them. */
-internal const val FILM_FRAMES = 7
+internal const val FILM_FRAMES = Node.FRAMES
 
 internal const val GRID_COLUMNS = 6
 
@@ -95,37 +96,84 @@ internal fun moveInGrid(index: Int, count: Int, key: RemoteKey, repeat: Int, col
     }
 }
 
-/** Where the highlight of a grid is: a button, one of the folders, or neither: then it is on a picture. */
-internal data class GridPlace(val button: Int = -1, val folder: Int = -1)
-
-/**
- * What [button] and [folder] mean with the lists there are now: a folder that has lost its heart is gone, and so may be
- * the last picture. [pictures] is null while the list is on its way: then the buttons can already be pressed.
- */
-internal fun placeInGrid(button: Int, folder: Int, folders: Int, pictures: Int?): GridPlace = when {
-    folder >= 0 && folders > 0 -> GridPlace(folder = folder.coerceAtMost(folders - 1))
-    pictures == null -> GridPlace(button = button.coerceAtLeast(0))
-    // without pictures there are no buttons either
-    pictures == 0 && folders > 0 -> GridPlace(folder = 0)
-    else -> GridPlace(button = button)
+/** Where the highlight of a grid is: a button, one of the folders, one of the videos in a row, or none of them: then it is on a picture. */
+internal data class GridPlace(val button: Int = -1, val folder: Int = -1, val video: Int = -1) {
+    val onPicture get() = button < 0 && folder < 0 && video < 0
 }
 
-/** The buttons and the folders above the pictures. */
-internal fun moveAboveGrid(at: GridPlace, key: RemoteKey, repeat: Int, folders: Int, pictures: Int): GridPlace {
-    val inGrid = GridPlace()
+/** What there is above the pictures of a grid, and how many [pictures]; null while the list is on its way. */
+internal data class GridParts(
+    val pictures: Int?,
+    val folders: Int = 0,
+    /** videos in a row of their own */
+    val videos: Int = 0,
+    val buttons: Int = if (pictures == null || pictures > 0) 2 else 0,
+    /** the button to land on from below */
+    val home: Int = 0,
+    /** the video to land on */
+    val lastVideo: Int = 0,
+)
+
+/**
+ * What [was] means with the lists there are now: a folder that has lost its heart is gone, and so may be the last picture.
+ * While the list is on its way, the buttons can already be pressed.
+ */
+internal fun placeInGrid(was: GridPlace, parts: GridParts): GridPlace = when {
+    was.folder >= 0 && parts.folders > 0 -> GridPlace(folder = was.folder.coerceAtMost(parts.folders - 1))
+    was.video >= 0 && parts.videos > 0 -> GridPlace(video = was.video.coerceAtMost(parts.videos - 1))
+    was.button >= 0 && parts.buttons > 0 -> GridPlace(button = was.button.coerceAtMost(parts.buttons - 1))
+    parts.pictures == null -> GridPlace(button = 0)
+    parts.pictures == 0 && parts.folders > 0 -> GridPlace(folder = 0)
+    else -> GridPlace()
+}
+
+/** Up from the first row of the pictures. */
+internal fun aboveGrid(parts: GridParts): GridPlace = when {
+    parts.videos > 0 -> GridPlace(video = parts.lastVideo.coerceIn(0, parts.videos - 1))
+    parts.folders > 0 -> GridPlace(folder = 0)
+    parts.buttons > 0 -> GridPlace(button = parts.home)
+    else -> GridPlace()
+}
+
+/** The buttons, the folders and the row of videos above the pictures. */
+internal fun moveAboveGrid(at: GridPlace, key: RemoteKey, repeat: Int, parts: GridParts): GridPlace {
+    fun along(by: Int) = when {
+        at.button >= 0 -> GridPlace(button = (at.button + by).coerceIn(0, parts.buttons - 1))
+        at.folder >= 0 -> GridPlace(folder = (at.folder + by).coerceIn(0, parts.folders - 1))
+        else -> GridPlace(video = (at.video + by * tilesPerPress(repeat, parts.videos)).coerceIn(0, parts.videos - 1))
+    }
     return when (key) {
-        RemoteKey.Left -> if (at.button >= 0) GridPlace(button = 0) else GridPlace(folder = (at.folder - 1).coerceAtLeast(0))
-        RemoteKey.Right -> if (at.button >= 0) GridPlace(button = 1) else GridPlace(folder = (at.folder + 1).coerceAtMost(folders - 1))
-        RemoteKey.Up -> if (at.folder >= 0 && pictures > 0 && repeat == 0) GridPlace(button = 0) else at
+        RemoteKey.Left -> along(-1)
+        RemoteKey.Right -> along(1)
+        RemoteKey.Next -> if (at.video >= 0) along(SHELF_TILES) else at
+        RemoteKey.Previous -> if (at.video >= 0) along(-SHELF_TILES) else at
+        // a held key stops at each part
+        RemoteKey.Up -> when {
+            repeat > 0 || at.button >= 0 -> at
+            at.video >= 0 && parts.folders > 0 -> GridPlace(folder = 0)
+            parts.buttons > 0 -> GridPlace(button = parts.home)
+            else -> at
+        }
         RemoteKey.Down -> when {
             repeat > 0 -> at
-            at.button >= 0 && folders > 0 -> GridPlace(folder = 0)
-            pictures > 0 -> inGrid
+            at.button >= 0 && parts.folders > 0 -> GridPlace(folder = 0)
+            at.video < 0 && parts.videos > 0 -> GridPlace(video = parts.lastVideo.coerceIn(0, parts.videos - 1))
+            (parts.pictures ?: 0) > 0 -> GridPlace()
             else -> at
         }
         else -> at
     }
 }
+
+/** Tiles of a row above the grid that fit on the screen. */
+internal const val SHELF_TILES = 4
+
+/** A held arrow gains speed along a row of hundreds of videos. */
+internal fun tilesPerPress(repeat: Int, count: Int): Int = when {
+    repeat < 12 -> 1
+    repeat < 40 -> 2
+    else -> 5
+}.coerceAtMost((count / 40).coerceAtLeast(1))
 
 /** Rows that fit on the screen. */
 internal const val GRID_PAGE = 4

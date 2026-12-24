@@ -1,11 +1,14 @@
 package io.github.nindzyago.torrentofamily.ui
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.nindzyago.torrentofamily.data.Favorites
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Progress
 import io.github.nindzyago.torrentofamily.data.Settings
+import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.Split
 import io.github.nindzyago.torrentofamily.media.Images
 
 /** Everything the screens need; made once in [io.github.nindzyago.torrentofamily.FamilyApp]. */
@@ -18,6 +21,12 @@ class Services(
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("no services") }
+
+/** How the user wants photos and videos kept apart. */
+internal val LocalSplit = compositionLocalOf { Split.Tiles }
+
+/** What the whole app shows; everything unless the user chose one switch for the whole app and moved it. */
+internal val LocalShow = compositionLocalOf { Show.All }
 
 /** What a viewer walks through. */
 sealed interface ViewSource {
@@ -34,7 +43,8 @@ sealed interface Screen {
     data class Folders(val path: String) : Screen
     /** The folders inside a folder, each of them as a film of the main screen. */
     data class Inside(val path: String) : Screen
-    data class Grid(val path: String, val title: String) : Screen
+    /** [show]: what is chosen in its switch at the start, see Split.Tiles. */
+    data class Grid(val path: String, val title: String, val show: Show = Show.All) : Screen
     data object FavoritesGrid : Screen
     data object Settings : Screen
     data object Voice : Screen
@@ -46,6 +56,8 @@ sealed interface Screen {
         val start: String?,
         val play: Boolean = false,
         val shuffle: Boolean = false,
+        /** only these of the source */
+        val show: Show = Show.All,
     ) : Screen
 }
 

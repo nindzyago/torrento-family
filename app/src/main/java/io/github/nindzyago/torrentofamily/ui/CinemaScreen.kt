@@ -46,6 +46,9 @@ import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.LibraryState
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
+import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.Split
+import io.github.nindzyago.torrentofamily.data.only
 import io.github.nindzyago.torrentofamily.ui.viewer.Dissolve
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 import io.github.nindzyago.torrentofamily.ui.viewer.Still
@@ -90,8 +93,14 @@ private class CinemaPage(val film: Node?, val loose: List<MediaItem>? = null) {
     val key get() = if (loose != null) LOOSE else film?.path ?: "all"
 
     fun source(film: Node): ViewSource = if (loose != null) ViewSource.Items(loose) else ViewSource.Album(film.path)
-    fun grid(film: Node) = Screen.Grid(if (loose != null) LOOSE + film.path else film.path, film.title)
+    fun grid(film: Node, show: Show) = Screen.Grid(if (loose != null) LOOSE + film.path else film.path, film.title, show)
 }
+
+/** What stands after the pictures of a film. */
+private enum class FilmEnd(val show: Show) { All(Show.All), Photos(Show.Photos), Videos(Show.Videos), Folders(Show.All) }
+
+/** The switch for the whole app comes after the other buttons, so that these keep their numbers without it. */
+private val SwitchAt = HeaderPill.entries.size
 
 private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen) {
     Folders(R.string.header_folders, Icon.Folder, Screen.Folders(ARCHIVE)),
@@ -105,11 +114,17 @@ private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen
 @Composable
 internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     val library by LocalServices.current.library.state.collectAsState()
-    val pages = remember(library.films, library.sections) {
-        library.films.map(::CinemaPage) + if (library.sections.isEmpty()) emptyList() else listOf(CinemaPage(null))
+    val show = LocalShow.current
+    val switch = LocalSplit.current == Split.Switch
+    val sections = remember(library.sections, show) { library.sections.only(show) }
+    val pages = remember(library.films, sections, show) {
+        library.films.only(show).map(::CinemaPage) + if (sections.isEmpty()) emptyList() else listOf(CinemaPage(null))
     }
-    if (pages.isEmpty()) return NoFilms(state, library, nav)
-    Films(state, library, pages, nav, HeaderPill.entries.size) { Header(it, library.connection) }
+    // nothing of the chosen kind in the whole archive: the switch must stay within reach
+    if (pages.isEmpty()) return NoFilms(state, library, nav, if (library.films.isEmpty() && library.sections.isEmpty()) Show.All else show)
+    val whole = { node: Node -> library.films.firstOrNull { it.path == node.path } ?: library.sections.firstOrNull { it.path == node.path } ?: node }
+    val pills = if (switch) SwitchAt + Show.entries.size else SwitchAt
+    Films(state, library.connection, sections, pages, nav, pills, whole) { Header(it, library.connection, if (switch) show else null) }
 }
 
 /** A folder in the same way: each folder in it fills the screen, up and down lead to its neighbours. */
@@ -120,22 +135,28 @@ internal fun InsideScreen(path: String, state: InsideState, nav: Nav) {
     val folder = state.folder
     folder.Read(path, library)
     val beside = stringResource(R.string.row_loose)
-    val pages = remember(folder.page, beside) {
-        filmsInside(folder.page).map { if (it.kind == FolderRow.Kind.Loose) CinemaPage(it.node.copy(title = beside, subtitle = null), it.items) else CinemaPage(it.node) }
+    val show = LocalShow.current
+    val settings = LocalServices.current.settings
+    val pages = remember(folder.page, beside, show) {
+        filmsInside(folder.page?.only(show)).map { if (it.kind == FolderRow.Kind.Loose) CinemaPage(it.node.copy(title = beside, subtitle = null), it.items) else CinemaPage(it.node) }
     }
-    val header: @Composable BoxScope.(Int) -> Unit = { page -> Trail(path, page, pages.size, library.connection) }
-    if (pages.isNotEmpty()) return Films(state, library, pages, nav, pills = 0) { header(it) }
+    val header: @Composable BoxScope.(Int) -> Unit = { page -> Trail(path, page, pages.size, library.connection, show) }
+    val whole = { node: Node -> folder.page?.folders?.firstOrNull { it.path == node.path } ?: node }
+    if (pages.isNotEmpty()) return Films(state, library.connection, emptyList(), pages, nav, pills = 0, whole) { header(it) }
 
     // still being read, refused, or nothing in it
     val reading = folder.page == null && folder.error == null
-    val button = if (reading) null else if (folder.error == null) R.string.back else errorButton(folder.error)
-    val title = stringResource(if (folder.error == null) R.string.album_empty else R.string.folder_failed)
+    // there is something, but not of the chosen kind
+    val hidden = show != Show.All && folder.page?.let { it.folders.isNotEmpty() || it.items.isNotEmpty() } == true
+    val button = if (reading) null else if (hidden) R.string.show_everything else if (folder.error == null) R.string.back else errorButton(folder.error)
+    val title = stringResource(if (hidden) show.nothing else if (folder.error == null) R.string.album_empty else R.string.folder_failed)
     RemoteSurface(
         if (button == null) trail(path) else title + ". " + stringResource(button),
         onKey = @DontMemoize { key, _ ->
             when {
                 key == RemoteKey.Back -> nav.back()
                 key != RemoteKey.Ok || reading -> Unit
+                hidden -> settings.show(Show.All)
                 folder.error == null -> nav.back()
                 // the same password again would only bring the NAS closer to blocking the box
                 folder.error == "auth" -> nav.open(Screen.Setup)
@@ -149,32 +170,44 @@ internal fun InsideScreen(path: String, state: InsideState, nav: Nav) {
         Modifier.background(Palette.Bg),
     ) {
         header(-1)
-        if (button != null) Message(title, if (folder.error == null) stringResource(R.string.album_empty_hint) else errorHint(folder.error), stringResource(button), true)
+        val hint = if (hidden) stringResource(R.string.no_kind_hint) else if (folder.error == null) stringResource(R.string.album_empty_hint) else errorHint(folder.error)
+        if (button != null) Message(title, hint, stringResource(button), true)
     }
 }
 
-/** [pills]: buttons in the header, 0 when there are none; [header] gets the highlighted one, or without buttons the page. */
+/**
+ * [pills]: buttons in the header, 0 when there are none; [header] gets the highlighted one, or without buttons the page.
+ * [whole]: a folder with everything in it, also when only photos or only videos are shown.
+ */
 @Composable
 private fun Films(
     state: CinemaState,
-    library: LibraryState,
+    connection: Connection,
+    sections: List<Node>,
     pages: List<CinemaPage>,
     nav: Nav,
     pills: Int,
+    whole: (Node) -> Node,
     header: @Composable BoxScope.(Int) -> Unit,
 ) {
     val at = pages.whereIs(state.spot.key, state.spot.page) { it.key }
     val page = pages[at]
     val inside = (state as? InsideState)?.folder
-    val film = if (inside == null) page.film else inside.looked(page.film?.takeIf { page.loose == null }) ?: page.film
+    val show = LocalShow.current
+    val settings = LocalServices.current.settings
+    val looked = inside?.looked(page.film?.path?.takeIf { page.loose == null })
+    val film = looked?.only(show) ?: page.film
     val folders = film != null && film.opensFolders
+    // two tiles only when there are both
+    val split = LocalSplit.current == Split.Tiles && film != null && film.photos > 0 && film.videos > 0
+    val ends = (if (split) listOf(FilmEnd.Photos, FilmEnd.Videos) else listOf(FilmEnd.All)) + if (folders) listOf(FilmEnd.Folders) else emptyList()
     val guest = state.guest?.takeIf { it.film == page.key }
-    // the way to the folders takes the place of the last picture
-    val shown = if (folders) FILM_FRAMES - 1 else FILM_FRAMES
+    // each tile more takes the place of a picture
+    val shown = FILM_FRAMES + 1 - ends.size
     val frames = remember(film, guest) { withGuest(film?.frames.orEmpty().take(shown), guest?.slot ?: -1, guest?.item) }
-    val sections = library.sections
-    val tiles = if (film == null) sections.size else if (folders) frames.size + 2 else frames.size + 1
-    val spot = state.spot.copy(page = at, key = page.key, frame = state.spot.frame.coerceIn(0, tiles - 1))
+    val tiles = if (film == null) sections.size else frames.size + ends.size
+    val header = state.spot.header.coerceAtMost(pills - 1)
+    val spot = state.spot.copy(page = at, key = page.key, frame = state.spot.frame.coerceIn(0, tiles - 1), header = header)
     // from now on this film stays under the highlight, whatever the NAS adds above it
     LaunchedEffect(page.key, at) {
         // before the first films there is only "all folders": it must not keep the highlight when they come
@@ -188,18 +221,29 @@ private fun Films(
             return
         }
         val picture = frames.getOrNull(s.frame)
-        if (picture == null && !play) {
-            nav.open(if (s.frame > frames.size) Screen.Inside(film.path) else page.grid(film))
-        } else {
-            state.opened = frames
-            nav.open(Screen.Viewer(page.source(film), film.title, picture?.path, play = play))
+        val end = if (picture != null) null else ends.getOrNull(s.frame - frames.size) ?: return
+        when {
+            end == null || play -> {
+                state.opened = frames
+                nav.open(Screen.Viewer(page.source(film), film.title, picture?.path, play = play, show = if (end == null || end.show == Show.All) show else end.show))
+            }
+            end == FilmEnd.Folders -> nav.open(Screen.Inside(film.path))
+            else -> nav.open(page.grid(film, end.show))
         }
+    }
+
+    fun pressHeader(s: CinemaSpot) {
+        val chosen = Show.entries.getOrNull(s.header - SwitchAt)
+        if (chosen == null) return nav.open(HeaderPill.entries[s.header].screen)
+        state.guest = null
+        state.spot = s.copy(frame = 0)
+        settings.show(chosen)
     }
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
         // two presses may come before the screen is drawn again: the second one must see the first
         val moved = state.spot.key != null && state.spot.key != page.key
-        val s = if (moved) state.spot else spot.copy(frame = state.spot.frame.coerceIn(0, tiles - 1), header = state.spot.header)
+        val s = if (moved) state.spot else spot.copy(frame = state.spot.frame.coerceIn(0, tiles - 1), header = state.spot.header.coerceAtMost(pills - 1))
         when (key) {
             RemoteKey.Back -> if (s.header >= 0 || pills == 0) {
                 // next time the app opens on the film, not on its header
@@ -208,7 +252,7 @@ private fun Films(
             } else {
                 state.spot = s.copy(header = 0)
             }
-            RemoteKey.Ok -> if (s.header >= 0) nav.open(HeaderPill.entries[s.header].screen) else if (!moved) press(s, play = false)
+            RemoteKey.Ok -> if (s.header >= 0) pressHeader(s) else if (!moved) press(s, play = false)
             RemoteKey.Play, RemoteKey.PlayPause -> if (s.header < 0 && !moved && repeat == 0) press(s, play = true)
             RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down -> {
                 val next = moveInCinema(s, key, repeat, pages.size, if (moved) 1 else tiles, pills)
@@ -226,10 +270,10 @@ private fun Films(
         if (s.header >= 0 || (s.key != null && s.key != page.key)) return false
         val at = s.frame.coerceIn(0, tiles - 1)
         return when {
-            film == null -> sections.getOrNull(at)?.let { hearts.toggle(it) } ?: false
+            film == null -> sections.getOrNull(at)?.let { hearts.toggle(whole(it)) } ?: false
             at < frames.size -> hearts.toggle(frames[at])
             // the pictures beside the folders are not a folder of their own
-            page.loose == null -> hearts.toggle(film)
+            page.loose == null -> hearts.toggle(looked ?: whole(film))
             else -> false
         }
     }
@@ -245,12 +289,16 @@ private fun Films(
         section != null -> section.title + ", " + countsText(section.photos, section.videos)
         else -> ""
     }
-    val label = if (spot.header >= 0) stringResource(HeaderPill.entries[spot.header].label) else "$title, $about"
+    val label = when {
+        spot.header >= SwitchAt -> stringResource(Show.entries[spot.header - SwitchAt].label)
+        spot.header >= 0 -> stringResource(HeaderPill.entries[spot.header].label)
+        else -> "$title, $about"
+    }
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, onHold = @DontMemoize { onHold() }) {
         Backdrop(
             if (film != null) frames.getOrNull(spot.frame.coerceAtMost(frames.lastIndex)) else section?.frames?.firstOrNull(),
-            state, online = library.connection == Connection.Online,
+            state, online = connection == Connection.Online,
         )
         Shade()
         header(if (pills > 0) spot.header else at)
@@ -274,8 +322,15 @@ private fun Films(
         val lit = if (spot.header >= 0) -1 else spot.frame
         if (film != null) {
             frames.forEachIndexed { i, item -> PictureTile(item, i == lit, rowTile(i)) }
-            AllTile(film.total, frames.size == lit, rowTile(frames.size))
-            if (folders) FoldersTile(frames.size + 1 == lit, rowTile(frames.size + 1))
+            ends.forEachIndexed { i, end ->
+                val place = frames.size + i
+                when (end) {
+                    FilmEnd.All -> CountTile(stringResource(R.string.all_items), film.total, place == lit, rowTile(place))
+                    FilmEnd.Photos -> CountTile(stringResource(R.string.show_photos), film.photos, place == lit, rowTile(place))
+                    FilmEnd.Videos -> CountTile(stringResource(R.string.show_videos), film.videos, place == lit, rowTile(place))
+                    FilmEnd.Folders -> FoldersTile(place == lit, rowTile(place))
+                }
+            }
         } else {
             // more sections than places: the row moves along
             val shift = (spot.frame - 7).coerceAtLeast(0)
@@ -298,12 +353,12 @@ private fun TileText(text: String, modifier: Modifier) =
         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 
-/** The way to the whole album, last in the row; [total] is -1 while the album is being counted. */
+/** The way to the album or to a part of it, after the pictures; [total] is -1 while the album is being counted. */
 @Composable
-private fun AllTile(total: Int, focused: Boolean, modifier: Modifier) {
+private fun CountTile(text: String, total: Int, focused: Boolean, modifier: Modifier) {
     PictureTile(null, focused, modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-            TileText(stringResource(R.string.all_items), Modifier)
+            TileText(text, Modifier)
             if (total >= 0) TileText(grouped(total), Modifier)
         }
     }
@@ -340,9 +395,12 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
     }
 }
 
-/** Logo on the left, buttons on the right, and under them what is wrong with the NAS, when something is. */
+/**
+ * Logo on the left, buttons on the right, and under them what is wrong with the NAS, when something is. With the switch
+ * for the whole app ([show] is what it stands on) the other buttons are icons, and the highlighted one says its name.
+ */
 @Composable
-private fun BoxScope.Header(selected: Int, connection: Connection) {
+private fun BoxScope.Header(selected: Int, connection: Connection, show: Show?) {
     Row(
         Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = ScreenGutter, end = ScreenGutter, top = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -350,14 +408,20 @@ private fun BoxScope.Header(selected: Int, connection: Connection) {
     ) {
         Logo(32.dp)
         Spacer(Modifier.weight(1f))
-        HeaderPill.entries.forEach { Pill(stringResource(it.label), it.ordinal == selected, icon = it.icon, sides = 14.dp) }
+        HeaderPill.entries.forEach {
+            Pill(if (show == null || it.ordinal == selected) stringResource(it.label) else null, it.ordinal == selected, icon = it.icon, sides = 14.dp)
+        }
+        if (show != null) {
+            Spacer(Modifier.width(4.dp))
+            Show.entries.forEach { Pill(stringResource(it.label), SwitchAt + it.ordinal == selected, sides = 14.dp, selected = it == show) }
+        }
     }
     connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp)) }
 }
 
 /** Inside a folder: where it is on the left, which of its films this is on the right; [page] is -1 while there are none. */
 @Composable
-private fun BoxScope.Trail(path: String, page: Int, pages: Int, connection: Connection) {
+private fun BoxScope.Trail(path: String, page: Int, pages: Int, connection: Connection, show: Show) {
     Row(
         Modifier.align(Alignment.TopStart).fillMaxWidth().height(80.dp).padding(horizontal = ScreenGutter),
         verticalAlignment = Alignment.CenterVertically,
@@ -368,27 +432,38 @@ private fun BoxScope.Trail(path: String, page: Int, pages: Int, connection: Conn
             trail(path), Modifier.weight(1f), fontSize = Type.Body, fontWeight = FontWeight.Medium, color = Palette.Text,
             maxLines = 1, overflow = TextOverflow.StartEllipsis,
         )
+        onlyText(show)?.let {
+            Spacer(Modifier.width(20.dp))
+            Text(it, fontSize = Type.Body, fontWeight = FontWeight.Medium, color = Palette.Accent, maxLines = 1)
+            Spacer(Modifier.width(20.dp))
+        }
         if (page >= 0) Text(stringResource(R.string.place_of, grouped(page + 1), grouped(pages)), fontSize = Type.Body, color = Palette.Text, maxLines = 1)
     }
     connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp)) }
 }
 
-/** The first start before anything is found, a NAS that does not answer, and an archive without a single picture. */
+/**
+ * The first start before anything is found, a NAS that does not answer, and an archive without a single picture, or
+ * without one of the kind the user wants to see ([show]).
+ */
 @Composable
-private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav) {
+private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: Show) {
+    val settings = LocalServices.current.settings
+    val hidden = show != Show.All
     val source = LocalServices.current.library
-    val offline = library.connection as? Connection.Offline
+    val offline = (library.connection as? Connection.Offline)?.takeIf { !hidden }
     val refused = offline?.code == "auth"
     val empty = library.known && library.connection == Connection.Online && library.scan == null
-    val title = connectionText(library.connection) ?: stringResource(if (empty) R.string.empty_title else R.string.first_title)
-    val text = if (offline != null) errorHint(offline.code) else stringResource(if (empty) R.string.empty_hint else R.string.first_hint)
+    val title = if (hidden) stringResource(show.nothing) else connectionText(library.connection) ?: stringResource(if (empty) R.string.empty_title else R.string.first_title)
+    val text = if (hidden) stringResource(R.string.no_kind_hint) else if (offline != null) errorHint(offline.code) else stringResource(if (empty) R.string.empty_hint else R.string.first_hint)
     val button = when {
+        hidden -> stringResource(R.string.show_everything)
         refused -> stringResource(R.string.enter_password)
         offline != null || empty -> stringResource(R.string.try_again)
         else -> null
     }
     // while there is nothing to press but the settings, they are what is highlighted
-    fun header() = if (state.spot.header < 0 && button == null) HeaderPill.Settings.ordinal else state.spot.header
+    fun header() = if (state.spot.header < 0 && button == null) HeaderPill.Settings.ordinal else state.spot.header.coerceAtMost(SwitchAt - 1)
     val selected = header()
     RemoteSurface(
         if (selected >= 0) stringResource(HeaderPill.entries[selected].label) else "$title. ${button ?: text}",
@@ -401,6 +476,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav) {
                 }
                 RemoteKey.Ok -> when {
                     at >= 0 -> nav.open(HeaderPill.entries[at].screen)
+                    hidden -> settings.show(Show.All)
                     refused -> nav.open(Screen.Setup)
                     else -> source.retry()
                 }
@@ -409,7 +485,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav) {
             true
         },
     ) {
-        Header(selected, Connection.Online)
+        Header(selected, Connection.Online, null)
         Message(title, text, button, selected < 0)
     }
 }

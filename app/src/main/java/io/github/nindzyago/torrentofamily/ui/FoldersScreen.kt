@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.data.Show
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 import io.github.nindzyago.torrentofamily.ui.viewer.quiet
 import kotlinx.coroutines.delay
@@ -76,7 +77,9 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val folder = state.folder
     folder.Read(path, archive)
 
-    val rows = remember(path, folder.page) { folderRows(path, folder.page) }
+    val show = LocalShow.current
+    val settings = LocalServices.current.settings
+    val rows = remember(path, folder.page, show) { folderRows(path, folder.page?.only(show)) }
     val at = rows.whereIs(state.key, state.index) { it.key }
     val row = rows.getOrNull(at)
     val failed = folder.failed
@@ -111,7 +114,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
             RemoteKey.Next -> go(here + VISIBLE - 1)
             RemoteKey.Previous -> go(here - VISIBLE + 1)
             RemoteKey.Ok -> when {
-                empty -> nav.back()
+                empty -> if (show == Show.All) nav.back() else settings.show(Show.All)
                 !failed -> if (row != null) openRow(row, deeper = false)
                 // the same password again would only bring the NAS closer to blocking the box
                 folder.error == "auth" -> nav.open(Screen.Setup)
@@ -125,19 +128,20 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
             RemoteKey.Left -> if (repeat == 0) nav.back()
             RemoteKey.Back -> nav.back()
             RemoteKey.Play, RemoteKey.PlayPause -> if (repeat == 0 && !failed && row != null && row.kind != FolderRow.Kind.Loose) {
-                nav.open(Screen.Viewer(ViewSource.Album(row.node.path), row.node.title, null, play = true))
+                nav.open(Screen.Viewer(ViewSource.Album(row.node.path), row.node.title, null, play = true, show = show))
             }
             else -> return false
         }
         return true
     }
 
-    val looked = folder.looked(row?.node?.takeIf { row.kind == FolderRow.Kind.Folder })
-    val node = looked ?: row?.node
+    /** The folder with everything in it, also when only a part is shown. */
+    val whole = folder.looked(row?.node?.path?.takeIf { row.kind == FolderRow.Kind.Folder })
+    val node = whole?.only(show) ?: row?.node
     val hearts = LocalHearts.current
     // before the first answer nothing is known but the path
     fun onHold(): Boolean =
-        !failed && folder.page != null && node != null && row != null && row.kind != FolderRow.Kind.Loose && hearts.toggle(node)
+        !failed && folder.page != null && node != null && row != null && row.kind != FolderRow.Kind.Loose && hearts.toggle(whole ?: folder.page?.node ?: node)
 
     val about = if (row == null || node == null) "" else listOfNotNull(
         if (row.kind == FolderRow.Kind.Folder) node.subtitle?.takeIf { !node.title.contains(it, ignoreCase = true) } else rowTitle(row),
@@ -148,16 +152,20 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
     val label = when {
         failed -> stringResource(errorButton(folder.error))
-        empty -> stringResource(R.string.album_empty)
+        empty -> stringResource(if (show == Show.All) R.string.album_empty else show.nothing)
         else -> "$title, $about"
     }
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
         Box(Modifier.offset(ScreenGutter, 24.dp)) { Logo(32.dp) }
-        connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp)) }
+        val note = connectionText(connection)
+        val only = onlyText(show)
+        if (note != null) ConnectionNote(note, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp))
+        else if (only != null) Text(only, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp), fontSize = Type.Body, color = Palette.Accent, maxLines = 1)
         if (failed) {
             Message(stringResource(R.string.folder_failed), errorHint(folder.error), stringResource(errorButton(folder.error)), true)
         } else if (empty) {
-            Message(stringResource(R.string.album_empty), stringResource(R.string.album_empty_hint), stringResource(R.string.back), true)
+            if (show == Show.All) Message(stringResource(R.string.album_empty), stringResource(R.string.album_empty_hint), stringResource(R.string.back), true)
+            else Message(stringResource(show.nothing), stringResource(R.string.no_kind_hint), stringResource(R.string.show_everything), true)
         } else {
             Text(
                 trail(path),

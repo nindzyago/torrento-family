@@ -453,6 +453,26 @@ pub fn found(d: &Dir, r: &Rec) -> Found {
 
 /// Up to `max` items spread evenly over an album, photos first: the frames of a film.
 pub fn frames(items: &[Item], max: usize) -> Vec<Item> {
+    pick(&items.iter().collect::<Vec<_>>(), max)
+}
+
+/// What the frames of an album lack to have `max` photos and `max` videos: for looking at only one of the two.
+pub fn more_frames(items: &[Item], frames: &[Item], max: usize) -> Vec<Item> {
+    let (videos, photos): (Vec<&Item>, Vec<&Item>) = items.iter().partition(|i| i.video());
+    if videos.is_empty() || photos.is_empty() {
+        return Vec::new();
+    }
+    [photos, videos]
+        .iter()
+        .flat_map(|all| {
+            let have = frames.iter().filter(|f| f.video() == all[0].video()).count();
+            let others: Vec<&Item> = all.iter().filter(|i| frames.iter().all(|f| f.p != i.p)).copied().collect();
+            pick(&others, max.saturating_sub(have))
+        })
+        .collect()
+}
+
+fn pick(items: &[&Item], max: usize) -> Vec<Item> {
     const MB: u64 = 1 << 20;
     let photo = |i: &Item, exts: &[&str], size: u64| !i.video() && i.s > size && kinds::has_ext(&i.n, exts);
     // screenshots, covers and downloaded pictures lie in such folders
@@ -476,7 +496,7 @@ pub fn frames(items: &[Item], max: usize) -> Vec<Item> {
         if chosen.len() >= max {
             break;
         }
-        let fit: Vec<usize> = (0..items.len()).filter(|i| tier(&items[*i]) && !chosen.contains(i)).collect();
+        let fit: Vec<usize> = (0..items.len()).filter(|i| tier(items[*i]) && !chosen.contains(i)).collect();
         let want = (max - chosen.len()).min(fit.len());
         chosen.extend((0..want).map(|n| fit[(2 * n + 1) * fit.len() / (2 * want)]));
     }
