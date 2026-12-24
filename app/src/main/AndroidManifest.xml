@@ -7,6 +7,11 @@
     <!-- voice search: warms up the remote's microphone before recognition -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- pictures on the box or on a stick, asked for only when such a folder is chosen as a source -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

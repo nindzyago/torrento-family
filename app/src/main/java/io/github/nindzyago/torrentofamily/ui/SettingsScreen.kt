@@ -48,17 +48,15 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.AppLanguage
 import io.github.nindzyago.torrentofamily.R
-import io.github.nindzyago.torrentofamily.data.Accounts
 import io.github.nindzyago.torrentofamily.data.CleanupLook
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.FrameSource
 import io.github.nindzyago.torrentofamily.data.Settings
 import io.github.nindzyago.torrentofamily.data.Show
+import io.github.nindzyago.torrentofamily.data.Source
 import io.github.nindzyago.torrentofamily.data.Split
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal enum class SettingsSection(val label: Int, val icon: Icon) {
     Films(R.string.settings_films, Icon.Film),
@@ -66,7 +64,7 @@ internal enum class SettingsSection(val label: Int, val icon: Icon) {
     Cleanup(R.string.clean, Icon.Broom),
     Frame(R.string.header_frame, Icon.Frame),
     Storage(R.string.settings_storage, Icon.Disk),
-    Nas(R.string.settings_nas, Icon.Nas),
+    Sources(R.string.settings_sources, Icon.Nas),
     Language(R.string.settings_language, Icon.Globe),
     About(R.string.settings_about, Icon.Info),
 }
@@ -108,7 +106,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
                         SettingsSection.Cleanup -> CleanupSection(nav)
                         SettingsSection.Frame -> FrameSection()
                         SettingsSection.Storage -> StorageSection()
-                        SettingsSection.Nas -> NasSection(nav)
+                        SettingsSection.Sources -> SourcesSection(nav)
                         SettingsSection.Language -> LanguageSection()
                         SettingsSection.About -> AboutSection()
                     }
@@ -197,8 +195,8 @@ private fun FilmsSection() {
     if (library.sections.isEmpty()) Text(stringResource(R.string.settings_films_later), fontSize = Type.Body, color = Palette.Muted)
     library.sections.forEach { section ->
         // what the user has not decided, the core has: films are there or not
-        val on = choices.cinema[section.path] ?: remember(section.path, library.films) { library.films.any { it.path.startsWith(section.path + "/") } }
-        SwitchRow(section.title, on) { services.settings.update { it.copy(cinema = it.cinema + (section.path to !on)) } }
+        val on = choices.cinema[section.path] ?: remember(section.path, library.films) { library.films.any { it.path == section.path || it.path.startsWith(section.path + "/") } }
+        SwitchRow(section.title + if (library.sources.size > 1) " (" + library.source(section.path)?.name + ")" else "", on) { services.settings.update { it.copy(cinema = it.cinema + (section.path to !on)) } }
     }
 }
 
@@ -325,20 +323,29 @@ private fun StorageSection() {
     )
 }
 
+/** All sources, each with its state and what can be done about it, then the ways to add one more. */
 @Composable
-private fun NasSection(nav: Nav) {
-    val context = LocalContext.current
-    val library = LocalServices.current.library
-    val state by library.state.collectAsState()
-    val login by produceState<String?>(null, state.signedIn) {
-        value = withContext(Dispatchers.IO) { Accounts(context.applicationContext).load()?.let { if (it.user.isEmpty()) it.host else it.host + ", " + it.user } }
+private fun SourcesSection(nav: Nav) {
+    val library by LocalServices.current.library.state.collectAsState()
+    library.sources.forEach { source ->
+        key(source.name) { SourceBlock(source, nav) }
+        Spacer(Modifier.height(10.dp))
     }
-    val offline = state.connection as? Connection.Offline
-    SectionHeader(login ?: stringResource(R.string.settings_nas))
-    val scan = state.scan
+    SectionHeader(stringResource(R.string.add_title), stringResource(R.string.add_hint))
+    TvButton(stringResource(R.string.add_nas), { nav.open(Screen.Setup()) }, icon = Icon.Nas)
+    TvButton(stringResource(R.string.add_folder), { nav.open(Screen.PickFolder) }, icon = Icon.Folder)
+}
+
+@Composable
+private fun SourceBlock(source: Source, nav: Nav) {
+    val library = LocalServices.current.library
+    val folder = source.kind == "folder"
+    val offline = source.connection as? Connection.Offline
+    SectionHeader(source.name, if (source.user.isEmpty()) source.host else source.host + ", " + source.user)
+    val scan = source.scan
     val (dot, status) = when {
-        offline != null || state.connection == Connection.Waking -> Palette.Warn to connectionText(state.connection).orEmpty()
-        state.connection != Connection.Online -> Palette.Muted to stringResource(R.string.connecting)
+        offline != null || source.connection == Connection.Waking -> Palette.Warn to connectionText(source.connection).orEmpty()
+        source.connection != Connection.Online -> Palette.Muted to stringResource(R.string.connecting)
         scan != null -> Palette.Good to stringResource(R.string.nas_counting, grouped(scan.first), grouped(scan.second))
         else -> Palette.Good to stringResource(R.string.nas_online)
     }
@@ -348,11 +355,7 @@ private fun NasSection(nav: Nav) {
         Text(status, fontSize = Type.Body, color = Palette.Text)
     }
     if (offline != null) Text(errorHint(offline.code), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
-    Spacer(Modifier.height(4.dp))
-    // always there: a button that disappears when the NAS answers would take the focus with it
-    TvButton(stringResource(R.string.nas_check), { library.retry() })
-    TvButton(stringResource(R.string.nas_change), { nav.open(Screen.Setup) })
-    // the second press signs out: the first may be a slip, and typing the password with a remote takes minutes
+    // the second press disconnects: the first may be a slip, and typing the password with a remote takes minutes
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) {
         if (sure) {
@@ -360,10 +363,15 @@ private fun NasSection(nav: Nav) {
             sure = false
         }
     }
-    val ask = stringResource(R.string.nas_sign_out)
-    val again = stringResource(R.string.nas_sign_out_sure)
-    TvButton(if (sure) again else ask, { if (sure) library.signOut() else sure = true }, sizedFor = listOf(ask, again))
-    Text(stringResource(R.string.nas_sign_out_hint), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+    val ask = stringResource(R.string.source_remove)
+    val again = stringResource(R.string.source_remove_sure)
+    // always there: a button that disappears when the NAS answers would take the focus with it
+    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+        TvButton(stringResource(R.string.nas_check), { library.retry("/" + source.name) })
+        if (!folder) TvButton(stringResource(R.string.nas_change), { nav.open(Screen.Setup(source.name)) })
+    }
+    TvButton(if (sure) again else ask, { if (sure) library.disconnect(source.name) else sure = true }, sizedFor = listOf(ask, again))
+    Text(stringResource(R.string.source_remove_hint), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
 }
 
 @Composable

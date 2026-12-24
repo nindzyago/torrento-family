@@ -286,7 +286,7 @@ internal class Archive(
             }
             Connection.Online
         } catch (e: NasException) {
-            Connection.Offline(e.code)
+            Connection.Offline(if (nas.kind == "folder") away(e.code) else e.code)
         } finally {
             waking.cancel()
         }
@@ -402,6 +402,9 @@ internal class Archive(
     }
 
     private companion object {
+        /** Why a folder of the box or of a stick cannot be read. */
+        fun away(code: String) = if (code == "denied") "permission" else "unplugged"
+
         const val WAKING_MS = 3_000L
         const val OPEN_MS = 10_000L
         /** Parsing the whole library on every counted album would keep a slow core busy. */

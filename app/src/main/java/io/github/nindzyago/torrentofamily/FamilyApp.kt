@@ -38,7 +38,7 @@ class FamilyApp : Application() {
         Services(library, Images(this, library, scope), favorites, hidden, history, settings, Progress(this), scope)
     }
 
-    internal val stack by lazy { BackStack(if (services.library.state.value.signedIn) Screen.Cinema else Screen.Setup) }
+    internal val stack by lazy { BackStack(if (services.library.state.value.signedIn) Screen.Cinema else Screen.Setup()) }
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 }

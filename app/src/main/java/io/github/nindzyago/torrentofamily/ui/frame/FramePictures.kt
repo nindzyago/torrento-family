@@ -50,7 +50,11 @@ internal fun framePictures(library: Library, favorites: Favorites, source: Frame
                         break
                     }
                 }
-                library.awaitOnline()
+                if (!library.awaitOnline(source.path)) {
+                    // its source was disconnected
+                    send(emptyList())
+                    break
+                }
                 delay(RETRY_MS)
             }
         }

@@ -91,6 +91,9 @@ internal class BackStack(root: Screen) : Nav {
     }
 }
 
+/** Screens that work without a source. */
+private val Screen.signsIn get() = this is Screen.Setup || this == Screen.PickFolder
+
 @Composable
 internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
     DisposableEffect(stack, leave) {
@@ -100,7 +103,7 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
     val signedIn by remember(services) { services.library.state.map { it.signedIn }.distinctUntilChanged() }
         .collectAsState(services.library.state.value.signedIn)
     LaunchedEffect(signedIn) {
-        if (!signedIn) stack.reset(Screen.Setup) else if (stack.top.screen == Screen.Setup) stack.reset(Screen.Cinema)
+        if (!signedIn) stack.reset(Screen.Setup()) else if (stack.top.screen.signsIn) stack.reset(Screen.Cinema)
     }
     val hearts = remember(services) { Hearts(services) }
     val liked by services.favorites.paths.collectAsState()
@@ -115,7 +118,7 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
             BackHandler { stack.back() }
             Box(Modifier.fillMaxSize().background(Palette.Bg)) {
                 val place = stack.top
-                if (signedIn || place.screen == Screen.Setup) key(place.id) { OpenScreen(place, stack) }
+                if (signedIn || place.screen.signsIn) key(place.id) { OpenScreen(place, stack) }
                 HeartNote(hearts)
             }
         }
@@ -125,7 +128,8 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
 @Composable
 private fun OpenScreen(place: BackStack.Place, stack: BackStack) {
     when (val screen = place.screen) {
-        Screen.Setup -> SetupScreen(onDone = { stack.reset(Screen.Cinema) }, onCancel = stack::back)
+        is Screen.Setup -> SetupScreen(screen.source, onDone = { stack.reset(Screen.Cinema) }, onFolder = { stack.open(Screen.PickFolder) }, onCancel = stack::back)
+        Screen.PickFolder -> PickFolderScreen(onDone = { stack.reset(Screen.Cinema) }, onCancel = stack::back)
         Screen.Cinema -> CinemaScreen(place.state as CinemaState, stack)
         is Screen.Folders -> FoldersScreen(screen.path, place.state as FoldersState, stack)
         is Screen.Inside -> InsideScreen(screen.path, place.state as InsideState, stack)

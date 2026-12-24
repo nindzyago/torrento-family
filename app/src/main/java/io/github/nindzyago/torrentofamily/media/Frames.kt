@@ -70,7 +70,8 @@ internal class Frames(private val library: Library) {
     /** The picture fits into [width] x [height]. [Frame.NotNow] at once while a video is being watched: wait for [Decoder.free] before. */
     suspend fun take(item: MediaItem, width: Int, height: Int): Frame {
         if (Decoder.watching) return Frame.NotNow
-        library.awaitOnline()
+        // the next in the queue may be from a source that is there
+        if (!library.isOnline(item.path)) return Frame.NotNow
         quick(item, width, height)?.let { return it }
         return slow(item, width, height)
     }
@@ -80,7 +81,7 @@ internal class Frames(private val library: Library) {
         if (item.parts.isNotEmpty()) return null
         for (path in listOfNotNull(item.proxy, item.path).filter(KeyFrame::possible)) {
             val packed = try {
-                withContext(Dispatchers.IO) { library.net { FamilyCore.keyframe(it, path) } }
+                withContext(Dispatchers.IO) { library.net(path) { FamilyCore.keyframe(it, path) } }
             } catch (e: NasException) {
                 if (e.code in PASSING) return Frame.NotNow
                 // a light copy that is gone: the original may still be there

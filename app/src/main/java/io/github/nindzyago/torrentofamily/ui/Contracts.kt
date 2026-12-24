@@ -53,7 +53,10 @@ sealed interface ViewSource {
 }
 
 sealed interface Screen {
-    data object Setup : Screen
+    /** The login of a NAS: of the source with this name, or of one more. */
+    data class Setup(val source: String? = null) : Screen
+    /** Chooses a folder of the box or of a stick as one more source. */
+    data object PickFolder : Screen
     data object Cinema : Screen
     /** The catalogue at a folder; an empty path is the whole archive. */
     data class Folders(val path: String) : Screen

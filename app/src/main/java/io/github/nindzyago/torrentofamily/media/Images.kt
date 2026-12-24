@@ -128,6 +128,8 @@ class Images(context: Context, private val library: Library, private val scope: 
             Shelf.Empty -> Unit
         }
         repeat(ATTEMPTS) {
+            // not in the queue: a source that is away would hold up the others there
+            if (ahead && !library.isOnline(item.path) || !library.awaitOnline(item.path)) return null
             try {
                 if (item.isVideo) {
                     if (item.poster != null) photos.get(item, ahead)?.let { return it }
@@ -219,10 +221,9 @@ class Images(context: Context, private val library: Library, private val scope: 
 
     /** The tile of a photo, or the small picture that a camera has put next to a video. */
     private suspend fun fromPhoto(item: MediaItem): Bitmap? {
-        library.awaitOnline()
         val size = { w: Int, h: Int -> Fit.cover(w, h, TILE_W, TILE_H) }
         val small = try {
-            library.net { if (item.isVideo) FamilyCore.preview(it, item.poster ?: item.path, 0L) else FamilyCore.preview(it, item.path, item.size) }
+            library.net(item.path) { if (item.isVideo) FamilyCore.preview(it, item.poster ?: item.path, 0L) else FamilyCore.preview(it, item.path, item.size) }
         } catch (e: NasException) {
             if (e.code in PASSING) throw e
             null
@@ -272,7 +273,7 @@ class Images(context: Context, private val library: Library, private val scope: 
                 return it
             }
         }
-        if (item.isVideo || !library.online()) return null
+        if (item.isVideo || !library.online(item.path)) return null
         val bitmap = file(item) { bytes, orientation ->
             // the pixels of a hardware picture cannot be packed into a JPEG: that one is made at the end
             Pictures.decode(bytes, 1, orientation, hardware = !shot.keep) { w, h -> Fit.inside(w, h, SCREEN_W, SCREEN_H) }
@@ -291,7 +292,7 @@ class Images(context: Context, private val library: Library, private val scope: 
     private suspend fun file(item: MediaItem, make: (ByteArray, Int) -> Bitmap?): Bitmap? {
         suspend fun read(): Bitmap? {
             val data = try {
-                library.net { FamilyCore.photo(it, item.path, item.size, MAX_FILE) }
+                library.net(item.path) { FamilyCore.photo(it, item.path, item.size, MAX_FILE) }
             } catch (e: OutOfMemoryError) {
                 forgetMemory()
                 return null
@@ -315,16 +316,14 @@ class Images(context: Context, private val library: Library, private val scope: 
         }
     }
 
-    private fun stored(key: String): ByteArray? = runCatching { library.local { FamilyCore.cacheGet(it, key) } }.getOrNull()?.takeIf { it.isNotEmpty() }
+    private fun stored(key: String): ByteArray? = library.smallPicture(key)?.takeIf { it.isNotEmpty() }
 
     /** Keeps a copy on the box; a failure costs only another read from the NAS later. */
     private fun save(key: String, bitmap: Bitmap) {
         runCatching { Pictures.jpeg(bitmap) }.getOrNull()?.let { put(key, it) }
     }
 
-    private fun put(key: String, data: ByteArray) {
-        runCatching { library.local { FamilyCore.cachePut(it, key, data) } }
-    }
+    private fun put(key: String, data: ByteArray) = library.keepSmallPicture(key, data)
 
     private fun short(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF shl 8) or (b[i + 1].toInt() and 0xFF)
 

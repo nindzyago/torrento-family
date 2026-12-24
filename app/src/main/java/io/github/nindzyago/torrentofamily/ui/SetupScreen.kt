@@ -79,11 +79,11 @@ private enum class Field(val label: Int, val hint: Int, val keyboard: KeyboardTy
 }
 
 /**
- * The login of the NAS. A field is a button until OK is pressed on it: otherwise every step through the form would throw
+ * The login of a NAS: of the [source] with this name, or of one more. A field is a button until OK is pressed on it: otherwise every step through the form would throw
  * the system keyboard over it. While one is edited it moves to the top, because the keyboard takes the lower half.
  */
 @Composable
-internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
+internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     val library = LocalServices.current.library
     val scope = rememberCoroutineScope()
@@ -103,7 +103,7 @@ internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
 
     // a login that stopped working: everything but the password is still right
     LaunchedEffect(Unit) {
-        val saved = withContext(Dispatchers.IO) { Accounts(context.applicationContext).load() }
+        val saved = if (source == null) null else withContext(Dispatchers.IO) { Accounts(context.applicationContext).names().firstOrNull { it.name == source } }
         if (saved != null && saved.kind == "smb" && value(Field.Address).isEmpty()) {
             values = mapOf(Field.Address to saved.host, Field.User to saved.user, Field.Share to saved.share)
             // after FocusAtStart
@@ -157,7 +157,7 @@ internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
         error = null
         checking = scope.launch {
             try {
-                library.connect(Nas("smb", address, folder, value(Field.User).trim(), value(Field.Password)))
+                library.connect(Nas("smb", address, folder, value(Field.User).trim(), value(Field.Password)), instead = source)
                 onDone()
             } catch (e: NasException) {
                 error = context.setupError(e.code, address, folder)
@@ -235,6 +235,8 @@ internal fun SetupScreen(onDone: () -> Unit, onCancel: () -> Unit) {
             error = null
             runCatching { focus.getValue(if (value(Field.User).isEmpty()) Field.User else Field.Password).requestFocus() }
         }
+        // no NAS at all: pictures may be on a stick
+        if (editing == null && source == null) TvButton(stringResource(R.string.add_folder), onFolder, Modifier.offset(616.dp, 474.dp), icon = Icon.Folder)
     }
 }
 
@@ -248,6 +250,7 @@ private fun Context.setupError(code: String, address: String, share: String): St
     "offline" -> getString(R.string.setup_error_offline, address)
     "timeout" -> getString(R.string.setup_error_timeout)
     "cancelled" -> getString(R.string.setup_error_again)
+    "twice" -> getString(R.string.setup_error_twice)
     else -> getString(R.string.setup_error_other, code)
 }
 

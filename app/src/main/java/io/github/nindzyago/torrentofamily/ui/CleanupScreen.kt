@@ -285,7 +285,7 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
             overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (halves) 520.dp else 270.dp),
         )
         Text(
-            connectionText(archive.connection) ?: stringResource(R.string.clean_hint), fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            connectionText(archive.connection(screen.path.removePrefix(LOOSE))) ?: stringResource(R.string.clean_hint), fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.offset(ScreenGutter, 60.dp).width(if (halves) 520.dp else 270.dp),
         )
         if (pictures != null) Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 26.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

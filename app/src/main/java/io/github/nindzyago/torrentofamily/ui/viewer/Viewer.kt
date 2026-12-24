@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.nindzyago.torrentofamily.core.NasException
-import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
 import io.github.nindzyago.torrentofamily.data.Show
@@ -194,7 +193,7 @@ internal class Viewer(
         val now = item
         if (now == null) {
             if (failure != null) {
-                services.library.retry()
+                services.library.retry(item?.path ?: place?.removePrefix(LOOSE).orEmpty())
                 attempt++
             }
             return
@@ -351,7 +350,7 @@ internal class Viewer(
 
     private fun keep(still: Still) {
         // while the NAS sleeps the full picture cannot be had; that is not to be remembered
-        if (still.full || services.library.state.value.connection == Connection.Online) stills[still.item.path] = still
+        if (still.full || services.library.isOnline(still.item.path)) stills[still.item.path] = still
     }
 
     private fun publish(still: Still) {
@@ -394,7 +393,7 @@ internal class Viewer(
         }
         if (!playing) return
         if (error == VideoError.Offline) {
-            services.library.retry()
+            services.library.retry(item?.path ?: place?.removePrefix(LOOSE).orEmpty())
             delay(LATE_MS)
         }
         // first its small picture, which also covers the video before; and nothing opens while pages are leafed through

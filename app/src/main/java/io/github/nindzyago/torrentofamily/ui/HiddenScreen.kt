@@ -151,7 +151,7 @@ internal fun HiddenScreen(screen: Screen.HiddenGrid, state: HiddenState, nav: Na
         )
         if (items.isNotEmpty()) {
             Text(
-                connectionText(archive.connection) ?: stringResource(R.string.hidden_hint), fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                connectionText(archive.connection(screen.path.removePrefix(LOOSE))) ?: stringResource(R.string.hidden_hint), fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.offset(ScreenGutter, 60.dp).width(480.dp),
             )
             Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 30.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {

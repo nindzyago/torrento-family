@@ -138,7 +138,7 @@ internal class NasFiles(private val library: Library) : AutoCloseable {
 
     private fun file(path: String): Bytes = open.getOrPut("f|$path") {
         try {
-            Watched(library.openFile(path))
+            Watched(library.openFile(path), path)
         } catch (e: NasException) {
             trouble = e
             throw e
@@ -162,7 +162,7 @@ internal class NasFiles(private val library: Library) : AutoCloseable {
         aborted = true
     }
 
-    private inner class Watched(private val file: NasFile) : Bytes {
+    private inner class Watched(private val file: NasFile, private val path: String) : Bytes {
         override val size get() = file.size
 
         override fun read(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
@@ -172,7 +172,7 @@ internal class NasFiles(private val library: Library) : AutoCloseable {
             } catch (e: NasException) {
                 if (!aborted && e.code != "cancelled") {
                     trouble = e
-                    library.failed(e)
+                    library.failed(path, e)
                 }
                 throw e
             }

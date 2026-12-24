@@ -1,0 +1,160 @@
+package io.github.nindzyago.torrentofamily.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
+import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.R
+import io.github.nindzyago.torrentofamily.core.NasException
+import io.github.nindzyago.torrentofamily.data.Nas
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** A folder of the box: [name] is what a person calls it, which for a whole stick is not the name of its folder. */
+private class Place(val file: File, val name: String)
+
+/** What the system has to be asked for before the app may see pictures and videos of the box. */
+internal val MEDIA_PERMISSIONS: Array<String> =
+    if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+    else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+private fun Context.maySeeMedia() = MEDIA_PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+/** The memory of the box and the sticks and disks plugged into it. Boxes have no file chooser of their own. */
+private fun volumes(context: Context): List<Place> =
+    context.getSystemService(StorageManager::class.java)?.storageVolumes.orEmpty()
+        .filter { it.state == Environment.MEDIA_MOUNTED || it.state == Environment.MEDIA_MOUNTED_READ_ONLY }
+        .mapNotNull { v -> folderOf(v)?.let { Place(it, v.getDescription(context) ?: it.name) } }
+
+@Suppress("DEPRECATION")
+private fun folderOf(volume: StorageVolume): File? = when {
+    Build.VERSION.SDK_INT >= 30 -> volume.directory
+    volume.isPrimary -> Environment.getExternalStorageDirectory()
+    else -> volume.uuid?.let { File("/storage", it) }
+}
+
+/** What belongs to other apps cannot be read anyway. */
+private fun inside(place: Place): List<Place> =
+    place.file.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }
+        .sortedBy { it.name.lowercase() }.map { Place(it, it.name) }
+
+/** Chooses a folder of the box, or of a stick in it, as one more source. OK goes into a folder, the button on top takes it. */
+@Composable
+internal fun PickFolderScreen(onDone: () -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val library = LocalServices.current.library
+    val scope = rememberCoroutineScope()
+    var allowed by remember { mutableStateOf(context.maySeeMedia()) }
+    var trail by remember { mutableStateOf(emptyList<Place>()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val here = trail.lastOrNull()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = context.maySeeMedia() }
+    LaunchedEffect(Unit) { if (!allowed) ask.launch(MEDIA_PERMISSIONS) }
+
+    fun take(place: Place) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                library.connect(Nas("folder", place.file.path, place.name.replace('/', ' ').trim(), "", ""))
+                onDone()
+            } catch (e: NasException) {
+                error = context.getString(if (e.code == "twice") R.string.setup_error_twice else R.string.pick_error)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Palette.Bg).onBack {
+            error = null
+            if (trail.isEmpty()) onCancel() else trail = trail.dropLast(1)
+        }.padding(horizontal = ScreenGutter).padding(top = 28.dp),
+    ) {
+        Text(stringResource(R.string.pick_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Spacer(Modifier.height(6.dp))
+        val path = trail.joinToString(" / ") { it.name }
+        Text(
+            error ?: path.ifEmpty { stringResource(R.string.pick_hint) }, fontSize = 16.sp, color = if (error == null) Palette.Muted else Palette.Warn,
+            maxLines = 1, overflow = TextOverflow.StartEllipsis,
+        )
+        Spacer(Modifier.height(18.dp))
+        if (!allowed) {
+            val start = remember { FocusRequester() }
+            FocusAtStart(start)
+            Text(stringResource(R.string.pick_permission), Modifier.width(600.dp), fontSize = Type.Body, color = Palette.Text, lineHeight = 24.sp)
+            Spacer(Modifier.height(18.dp))
+            TvButton(stringResource(R.string.pick_allow), { ask.launch(MEDIA_PERMISSIONS) }, Modifier.focusRequester(start), primary = true, large = true)
+            return@Column
+        }
+        // a stick may be plugged in while this list is open
+        key(here?.file) {
+            val folders by produceState<List<Place>?>(null) {
+                while (true) {
+                    value = withContext(Dispatchers.IO) { if (here == null) volumes(context) else inside(here) }
+                    delay(2_000)
+                }
+            }
+            val start = remember { FocusRequester() }
+            FocusAtStart(start, folders != null)
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (here != null) item(key = "take") {
+                    TvButton(stringResource(if (busy) R.string.connecting else R.string.pick_take, here.name), { take(here) }, Modifier.focusRequester(start), primary = true)
+                }
+                val list = folders.orEmpty()
+                items(list, key = { it.file.path }) { place ->
+                    TvCard({ trail = trail + place }, (if (here == null && place === list.first()) Modifier.focusRequester(start) else Modifier).fillMaxWidth(0.7f)) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TvIcon(if (here == null) Icon.Disk else Icon.Folder, Palette.AccentSoft, 20.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Text(place.name, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

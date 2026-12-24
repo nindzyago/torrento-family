@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountTest {
@@ -21,12 +22,13 @@ class AccountTest {
 
     @Test
     fun `configures the core`() {
-        val smb = JSONObject(nas.copy(host = "nas:4450", share = "/Media/").config("/c", 200))
+        val smb = JSONObject(nas.copy(host = "nas:4450", share = "/Media/").config("/c"))
         assertEquals("nas", smb.getString("host"))
         assertEquals(4450, smb.getInt("port"))
         assertEquals("Media", smb.getString("share"))
-        assertEquals(200, smb.getInt("cacheMb"))
-        val dir = JSONObject(Nas("dir", "/sdcard/demo", "Media", "", "").config("/c", 200))
+        assertFalse("small pictures are kept in one place for all", smb.getBoolean("pictures"))
+        assertFalse(smb.has("as"))
+        val dir = JSONObject(Nas("dir", "/sdcard/demo", "Media", "", "").config("/c"))
         assertEquals("/sdcard/demo", dir.getString("dir"))
         assertFalse(dir.has("password"))
     }
@@ -38,5 +40,39 @@ class AccountTest {
     fun `every login has its own cache`() {
         assertEquals(Library.id(nas), Library.id(nas.copy(host = "NAS.local", password = "other")))
         assertNotEquals(Library.id(nas), Library.id(nas.copy(user = "guest")))
+    }
+
+    @Test
+    fun `sources get names of their own`() {
+        // the only one is shown as it is, as it always was
+        assertEquals(nas, nas.named(emptyList()))
+        val second = nas.copy(host = "other").named(listOf(nas))
+        assertEquals("Media 2", second.name)
+        assertEquals("Media 2", JSONObject(second.config("/c")).getString("as"))
+        assertEquals("Media 3", nas.copy(host = "third", share = "media").named(listOf(nas, second)).name.replaceFirstChar { it.uppercase() })
+        val inside = nas.copy(share = "/Public/Photos/").named(emptyList())
+        assertEquals("Photos" to "Public/Photos", inside.name to inside.share)
+        val stick = Nas("folder", "/storage/1234/Photos", "Photos", "", "").named(listOf(inside))
+        assertEquals("Photos 2" to null, stick.share to stick.shown)
+        // another address or password of the same share: hearts and history go by the name
+        assertEquals("Media 2", second.copy(host = "moved", shown = null).named(listOf(nas), second).name)
+    }
+
+    @Test
+    fun `no file comes from two sources`() {
+        assertTrue(nas.overlaps(nas.copy(host = "smb://NAS.local/", user = "guest")))
+        assertTrue(nas.overlaps(nas.copy(share = "Media/Trips")))
+        assertFalse(nas.overlaps(nas.copy(share = "Media 2")))
+        assertFalse(nas.overlaps(nas.copy(host = "nas.local:4450")))
+        val stick = Nas("folder", "/storage/1234", "Stick", "", "")
+        assertTrue(stick.copy(host = "/storage/1234/DCIM").overlaps(stick))
+        assertFalse(stick.overlaps(nas))
+    }
+
+    @Test
+    fun `keeps a list of sources`() {
+        val all = listOf(Accounts.Saved(nas.copy(password = ""), "abc"), Accounts.Saved(Nas("folder", "/storage/1", "Stick", "", "", "Stick 2"), "d"))
+        assertEquals(all, Accounts.decode(Accounts.encode(all)))
+        assertEquals(emptyList<Accounts.Saved>(), Accounts.decode("{"))
     }
 }

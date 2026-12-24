@@ -12,7 +12,7 @@
     <string name="first_title">Смотрю, что есть в архиве</string>
     <string name="first_hint">Первые поездки появятся через несколько секунд. Посчитать всё займёт пару минут, но смотреть можно сразу.</string>
     <string name="empty_title">Поездок не нашлось</string>
-    <string name="empty_hint">Здесь нет папок с фото и видео. Проверь общую папку: Настройки, NAS.</string>
+    <string name="empty_hint">Здесь нет папок с фото и видео. Проверь общую папку: Настройки, Источники.</string>
 
     <!-- state of the NAS and errors -->
     <string name="note_waking">Диск просыпается, до 30 секунд</string>
@@ -20,7 +20,7 @@
     <string name="note_denied">NAS не пускает в эту папку</string>
     <string name="note_no_share">Общей папки на NAS нет</string>
     <string name="error_auth_title">NAS не принял пароль</string>
-    <string name="error_auth_hint">Возможно, пароль сменили. Введи его заново: Настройки, NAS.</string>
+    <string name="error_auth_hint">Возможно, пароль сменили. Введи его заново: Настройки, Источники.</string>
     <string name="error_offline_hint">Проверь, что NAS включён и что он в той же сети, что и телевизор. Связь восстановится сама.</string>
     <string name="error_denied_hint">У этого пользователя нет прав на папку. Доступ открывают в настройках NAS.</string>
     <string name="error_notfound_hint">Возможно, её перенесли или переименовали.</string>
@@ -90,7 +90,7 @@
     <string name="setup_password">Пароль</string>
     <string name="setup_password_hint">нажми OK, чтобы ввести</string>
     <string name="setup_share">Общая папка</string>
-    <string name="setup_share_hint">где лежат фото и видео</string>
+    <string name="setup_share_hint">или папка в ней: Public/Фото</string>
     <string name="show">Показать</string>
     <string name="hide">Скрыть</string>
     <string name="connect">Подключиться</string>
@@ -137,9 +137,6 @@
     <string name="nas_counting">На связи, считаю альбомы: %1$s из %2$s</string>
     <string name="nas_check">Проверить связь</string>
     <string name="nas_change">Сменить адрес или пароль</string>
-    <string name="nas_sign_out">Выйти</string>
-    <string name="nas_sign_out_sure">Нажми ещё раз, чтобы выйти</string>
-    <string name="nas_sign_out_hint">Приставка забудет пароль и копии картинок. На NAS ничего не изменится.</string>
     <string name="settings_language">Язык</string>
     <string name="language_auto">Как на приставке (%1$s)</string>
     <string name="settings_about">О приложении</string>
@@ -227,4 +224,22 @@
         <item quantity="many">%1$s файлов</item>
         <item quantity="other">%1$s файла</item>
     </plurals>
+    <string name="settings_sources">Источники</string>
+    <string name="add_title">Ещё один источник</string>
+    <string name="add_hint">Поездки из всех источников показываются вместе.</string>
+    <string name="add_nas">NAS или сетевая папка</string>
+    <string name="add_folder">Папка на приставке или флешке</string>
+    <string name="source_remove">Отключить</string>
+    <string name="source_remove_sure">Нажми ещё раз, чтобы отключить</string>
+    <string name="source_remove_hint">Приставка забудет пароль и копии картинок. Сами фото и видео останутся как есть.</string>
+    <string name="setup_error_twice">Этот источник уже подключён или лежит внутри подключённого.</string>
+    <string name="pick_title">Папка с фото и видео</string>
+    <string name="pick_hint">Где они лежат?</string>
+    <string name="pick_take">Взять папку «%1$s»</string>
+    <string name="pick_allow">Разрешить</string>
+    <string name="pick_permission">Чтобы показывать фото и видео с приставки или флешки, приложению нужен доступ к ним. Android спросит об этом один раз.</string>
+    <string name="pick_error">Эту папку прочитать не получается. Попробуй другую.</string>
+    <string name="note_unplugged">Папки или флешки нет на месте</string>
+    <string name="note_permission">Нет доступа к фото на приставке</string>
+    <string name="error_unplugged_hint">Вставь флешку обратно. Картинки вернутся сами.</string>
 </resources>

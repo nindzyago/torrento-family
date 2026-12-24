@@ -71,7 +71,7 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
         ).also { leaving[0] = it }
     }
     val library by services.library.state.collectAsState()
-    val connection = library.connection
+    val connection = library.connection(v.item?.path.orEmpty())
     val online = connection == Connection.Online
     var captions by remember { mutableStateOf(true) }
 

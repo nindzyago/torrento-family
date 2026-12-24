@@ -45,15 +45,15 @@ class BackStackTest {
 
     @Test
     fun `reset does not make a screen that is there anew`() {
-        val stack = BackStack(Screen.Setup)
+        val stack = BackStack(Screen.Setup())
         stack.reset(Screen.Cinema)
         val cinema = stack.top
         stack.reset(Screen.Cinema)
         assertSame(cinema, stack.top)
         stack.open(Screen.Settings)
-        stack.reset(Screen.Setup)
+        stack.reset(Screen.Setup())
         stack.back()
-        assertEquals(Screen.Setup, stack.top.screen)
+        assertEquals(Screen.Setup(), stack.top.screen)
     }
 
     @Test

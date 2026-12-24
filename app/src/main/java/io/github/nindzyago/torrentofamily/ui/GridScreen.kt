@@ -247,7 +247,7 @@ internal fun GridScreen(screen: Screen.Grid, state: GridState, nav: Nav) {
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val archive by library.state.collectAsState()
-    val connection = archive.connection
+    val connection = archive.connection(path)
     LaunchedEffect(path, attempt, archive.edition) {
         error = null
         if (attempt > 0) delay(RETRY_PAUSE)
@@ -277,9 +277,9 @@ internal fun GridScreen(screen: Screen.Grid, state: GridState, nav: Nav) {
     val trouble = if (error == null || state.listing != null) null else Trouble(stringResource(R.string.folder_failed), errorHint(error), stringResource(errorButton(error))) {
         // the same password again would only bring the NAS closer to blocking the box
         if (error == "auth") {
-            nav.open(Screen.Setup)
+            nav.open(Screen.Setup(archive.source(path)?.name))
         } else {
-            library.retry()
+            library.retry(path)
             attempt++
         }
     }

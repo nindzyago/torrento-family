@@ -12,7 +12,7 @@
     <string name="first_title">Looking through the archive</string>
     <string name="first_hint">The first films will appear in a few seconds. Counting everything takes a couple of minutes, but you can already watch.</string>
     <string name="empty_title">No trips found</string>
-    <string name="empty_hint">There are no folders with photos or videos here. Check the shared folder in Settings, NAS.</string>
+    <string name="empty_hint">There are no folders with photos or videos here. Check the shared folder in Settings, Sources.</string>
 
     <!-- state of the NAS and errors -->
     <string name="note_waking">The disk is waking up, up to 30 seconds</string>
@@ -20,7 +20,7 @@
     <string name="note_denied">The NAS does not let us into this folder</string>
     <string name="note_no_share">The shared folder is not on the NAS</string>
     <string name="error_auth_title">The NAS did not accept the password</string>
-    <string name="error_auth_hint">The password may have been changed. Enter it again: Settings, NAS.</string>
+    <string name="error_auth_hint">The password may have been changed. Enter it again: Settings, Sources.</string>
     <string name="error_offline_hint">Check that the NAS is on and in the same network as the TV. The connection comes back by itself.</string>
     <string name="error_denied_hint">This user may not read this folder. Access is given in the settings of the NAS.</string>
     <string name="error_notfound_hint">It may have been moved or renamed.</string>
@@ -86,7 +86,7 @@
     <string name="setup_password">Password</string>
     <string name="setup_password_hint">press OK to type</string>
     <string name="setup_share">Shared folder</string>
-    <string name="setup_share_hint">where the photos and videos are</string>
+    <string name="setup_share_hint">a share or a folder in it: Public/Photos</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
     <string name="connect">Connect</string>
@@ -129,14 +129,10 @@
     <string name="storage_hint">Small copies are kept on the box so that albums open at once. When the room is used up, the oldest ones go. The archive on the NAS is not touched.</string>
     <string name="storage_clear">Clear</string>
     <string name="storage_cleared">Cleared</string>
-    <string name="settings_nas" translatable="false">NAS</string>
     <string name="nas_online">Connected</string>
     <string name="nas_counting">Connected, counting albums: %1$s of %2$s</string>
     <string name="nas_check">Check the connection</string>
     <string name="nas_change">Change the address or password</string>
-    <string name="nas_sign_out">Sign out</string>
-    <string name="nas_sign_out_sure">Press again to sign out</string>
-    <string name="nas_sign_out_hint">The box will forget the password and the copies of the pictures. Nothing changes on the NAS.</string>
     <string name="settings_language">Language</string>
     <string name="language_auto">As on the box (%1$s)</string>
     <string name="settings_about">About</string>
@@ -222,4 +218,22 @@
         <item quantity="one">%1$s file</item>
         <item quantity="other">%1$s files</item>
     </plurals>
+    <string name="settings_sources">Sources</string>
+    <string name="add_title">One more source</string>
+    <string name="add_hint">Trips from all sources are shown together.</string>
+    <string name="add_nas">NAS or network folder</string>
+    <string name="add_folder">Folder on the box or on a USB stick</string>
+    <string name="source_remove">Disconnect</string>
+    <string name="source_remove_sure">Press again to disconnect</string>
+    <string name="source_remove_hint">The box will forget the password and the copies of the pictures. The photos and videos themselves stay as they are.</string>
+    <string name="setup_error_twice">This source is connected already, or it is inside of one that is.</string>
+    <string name="pick_title">Folder with photos and videos</string>
+    <string name="pick_hint">Where are they?</string>
+    <string name="pick_take">Take the folder “%1$s”</string>
+    <string name="pick_allow">Allow</string>
+    <string name="pick_permission">To show photos and videos from the box or from a stick, the app needs access to them. Android asks about it once.</string>
+    <string name="pick_error">This folder cannot be read. Try another one.</string>
+    <string name="note_unplugged">The folder or the stick is not there</string>
+    <string name="note_permission">No access to the photos on the box</string>
+    <string name="error_unplugged_hint">Plug the stick in again. The pictures come back by themselves.</string>
 </resources>

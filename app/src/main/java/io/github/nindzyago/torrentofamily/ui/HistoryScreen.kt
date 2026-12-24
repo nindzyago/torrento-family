@@ -47,7 +47,7 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
     val services = LocalServices.current
     val visits by services.history.visits.collectAsState()
     val hidden by services.hidden.paths.collectAsState()
-    val connection = services.library.state.collectAsState().value.connection
+    val archive by services.library.state.collectAsState()
     val at = visits.whereIs(state.key, state.index) { it.path }.coerceAtLeast(0)
     val onClear = state.onClear && visits.isNotEmpty()
 
@@ -115,7 +115,7 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
         )
         if (visits.isNotEmpty()) {
             Text(
-                connectionText(connection) ?: if (onClear) "" else placeText(visits[at].path.removePrefix(LOOSE)) + " · " + stringResource(R.string.history_hint),
+                connectionText(archive.connection(visits[at].path.removePrefix(LOOSE))) ?: if (onClear) "" else placeText(visits[at].path.removePrefix(LOOSE)) + " · " + stringResource(R.string.history_hint),
                 fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.offset(ScreenGutter, 60.dp).width(640.dp),
             )

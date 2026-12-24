@@ -49,7 +49,8 @@ internal class OpenFolder {
             }
         }
         // the NAS came back by itself
-        LaunchedEffect(archive.connection == Connection.Online) { if (archive.connection == Connection.Online && error != null) retry() }
+        val online = archive.connection(path) == Connection.Online
+        LaunchedEffect(online) { if (online && error != null) retry() }
     }
 
     /**
@@ -95,8 +96,8 @@ internal data class FolderRow(val kind: Kind, val node: Node, val items: List<Me
 
 /** Before the first answer there is already "everything together", so the highlight has a place and OK works. */
 internal fun folderRows(path: String, page: FolderPage?): List<FolderRow> {
-    // everything of the whole archive is not an album: nobody looks through it, and the NAS would be read for minutes
-    val whole = path == ARCHIVE
+    // everything of the whole archive or of a source is not an album: nobody looks through it, and the NAS would be read for minutes
+    val whole = path.lastIndexOf('/') <= 0
     if (page == null) return if (whole) emptyList() else listOf(FolderRow(FolderRow.Kind.All, Node(path, crumbs(path).lastOrNull().orEmpty())))
     val all = FolderRow(FolderRow.Kind.All, page.node).takeIf { !whole }
     return listOfNotNull(all, loose(page).takeIf { page.folders.isNotEmpty() || whole }) + page.folders.map { FolderRow(FolderRow.Kind.Folder, it) }

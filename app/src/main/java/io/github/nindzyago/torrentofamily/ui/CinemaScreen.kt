@@ -126,7 +126,9 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     if (pages.isEmpty()) return NoFilms(state, library, nav, if (library.films.isEmpty() && library.sections.isEmpty()) Show.All else show)
     val whole = { node: Node -> library.films.firstOrNull { it.path == node.path } ?: library.sections.firstOrNull { it.path == node.path } ?: node }
     val pills = if (switch) SwitchAt + Show.entries.size else SwitchAt
-    Films(state, library.connection, sections, pages, nav, pills, whole, near = { k, kind -> library.films.near(k, kind) }) { Header(it, library.connection, if (switch) show else null) }
+    // one source may be away while the others are there
+    val connection = library.connection(state.spot.key.orEmpty())
+    Films(state, connection, sections, pages, nav, pills, whole, near = { k, kind -> library.films.near(k, kind) }) { Header(it, connection, if (switch) show else null) }
 }
 
 /** A folder in the same way: each folder in it fills the screen, up and down lead to its neighbours. */
@@ -136,15 +138,16 @@ internal fun InsideScreen(path: String, state: InsideState, nav: Nav) {
     val library by source.state.collectAsState()
     val folder = state.folder
     folder.Read(path, library)
+    val connection = library.connection(path.ifEmpty { state.spot.key.orEmpty() })
     val beside = stringResource(R.string.row_loose)
     val show = LocalShow.current
     val settings = LocalServices.current.settings
     val pages = remember(folder.page, beside, show) {
         filmsInside(folder.page?.only(show)).map { if (it.kind == FolderRow.Kind.Loose) CinemaPage(it.node.copy(title = beside, subtitle = null), it.items) else CinemaPage(it.node) }
     }
-    val header: @Composable BoxScope.(Int) -> Unit = { page -> Trail(path, page, pages.size, library.connection, show) }
+    val header: @Composable BoxScope.(Int) -> Unit = { page -> Trail(path, page, pages.size, connection, show) }
     val whole = { node: Node -> folder.page?.folders?.firstOrNull { it.path == node.path } ?: node }
-    if (pages.isNotEmpty()) return Films(state, library.connection, emptyList(), pages, nav, pills = 0, whole, near = { k, kind -> folder.page?.folders?.near(k, kind) }) { header(it) }
+    if (pages.isNotEmpty()) return Films(state, connection, emptyList(), pages, nav, pills = 0, whole, near = { k, kind -> folder.page?.folders?.near(k, kind) }) { header(it) }
 
     // still being read, refused, or nothing in it
     val reading = folder.page == null && folder.error == null
@@ -161,9 +164,9 @@ internal fun InsideScreen(path: String, state: InsideState, nav: Nav) {
                 hidden -> settings.show(Show.All)
                 folder.error == null -> nav.back()
                 // the same password again would only bring the NAS closer to blocking the box
-                folder.error == "auth" -> nav.open(Screen.Setup)
+                folder.error == "auth" -> nav.open(Screen.Setup(library.source(path)?.name))
                 else -> {
-                    source.retry()
+                    source.retry(path)
                     folder.retry()
                 }
             }
@@ -492,7 +495,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
                         state.spot = state.spot.copy(header = -1)
                         settings.show(Show.All)
                     }
-                    refused -> nav.open(Screen.Setup)
+                    refused -> nav.open(Screen.Setup(library.sources.firstOrNull { it.connection == offline }?.name))
                     else -> source.retry()
                 }
                 else -> state.spot = moveInCinema(CinemaSpot(header = at), key, repeat, pages = 1, tiles = 1, pills = HeaderPill.entries.size)
@@ -599,6 +602,8 @@ internal fun connectionText(connection: Connection): String? = when (connection)
             "auth" -> R.string.error_auth_title
             "denied" -> R.string.note_denied
             "notfound" -> R.string.note_no_share
+            "unplugged" -> R.string.note_unplugged
+            "permission" -> R.string.note_permission
             else -> R.string.note_offline
         },
     )

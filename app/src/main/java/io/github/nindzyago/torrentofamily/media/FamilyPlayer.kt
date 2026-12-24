@@ -227,7 +227,7 @@ class FamilyPlayer(context: Context, private val library: Library) : VideoPlayer
             withTimeoutOrNull(CLOSE_MS) { Decoder.closing?.join() }
             // a still picture stops at its next read
             withTimeoutOrNull(CLOSE_MS) { Decoder.still.withLock { } }
-            if (!library.online()) return@launch fail(VideoError.Offline)
+            if (!library.online(item.path)) return@launch fail(VideoError.Offline)
             run(item, files)
         }
     }

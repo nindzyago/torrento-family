@@ -73,7 +73,7 @@ private val AboutColor = Color(0xFFB9BDC8)
 internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val library = LocalServices.current.library
     val archive by library.state.collectAsState()
-    val connection = archive.connection
+    val connection = archive.connection(path)
     val folder = state.folder
     folder.Read(path, archive)
 
@@ -117,9 +117,9 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
                 empty -> if (show == Show.All) nav.back() else settings.show(Show.All)
                 !failed -> if (row != null) openRow(row, deeper = false)
                 // the same password again would only bring the NAS closer to blocking the box
-                folder.error == "auth" -> nav.open(Screen.Setup)
+                folder.error == "auth" -> nav.open(Screen.Setup(archive.source(path)?.name))
                 else -> {
-                    library.retry()
+                    library.retry(path)
                     folder.retry()
                 }
             }
@@ -202,9 +202,13 @@ private fun KeyHint(key: String, text: String) {
     }
 }
 
-/** "All folders / Trips / Kenya". */
+/** "All folders / Trips / Kenya"; with several sources the name of this one comes before the trips. */
 @Composable
-internal fun trail(path: String): String = (listOf(stringResource(R.string.all_folders)) + crumbs(path)).joinToString(" / ")
+internal fun trail(path: String): String {
+    val several = LocalServices.current.library.state.collectAsState().value.sources.size > 1
+    val source = if (several && path != ARCHIVE) listOf(path.removePrefix("/").substringBefore('/')) else emptyList()
+    return (listOf(stringResource(R.string.all_folders)) + source + crumbs(path)).joinToString(" / ")
+}
 
 @Composable
 private fun Inside(title: String, about: String, frames: List<MediaItem>, places: Int, modifier: Modifier) {
@@ -306,6 +310,8 @@ internal fun errorHint(code: String?): String = stringResource(
         "auth" -> R.string.error_auth_hint
         "denied" -> R.string.error_denied_hint
         "notfound" -> R.string.error_notfound_hint
+        "unplugged" -> R.string.error_unplugged_hint
+        "permission" -> R.string.pick_permission
         else -> R.string.error_offline_hint
     },
 )
