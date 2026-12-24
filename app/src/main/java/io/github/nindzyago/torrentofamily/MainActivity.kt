@@ -70,7 +70,8 @@ class MainActivity : ComponentActivity() {
     private fun openDemo(folder: String) {
         app.scope.launch {
             try {
-                app.services.library.connect(Nas("dir", folder, "Media", "", ""))
+                val library = app.services.library
+                library.connect(Nas("dir", folder, "Media", "", ""), instead = library.state.value.sources.firstOrNull { it.kind == "dir" }?.name)
             } catch (e: NasException) {
                 Log.w("TorrentoFamily", "demo: ${e.code}")
             }
