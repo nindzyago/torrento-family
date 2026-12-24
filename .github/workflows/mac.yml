@@ -1,0 +1,67 @@
+name: Folder shared by a Mac
+
+# The file server of macOS is Apple's own, not Samba: the core is tried against a real one. Minutes of a Mac are dear,
+# so only when the core changes.
+on:
+  push:
+    paths: [rust/**, .github/workflows/mac.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-tests-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-tests-${{ runner.os }}-
+      # what a person does in System Settings, Sharing: File Sharing on, one folder, one account ticked under "Windows
+      # File Sharing"; and a second account without that tick
+      - name: File sharing with a test folder
+        run: |
+          sw_vers
+          media=/Users/Shared/family; scratch=/Users/Shared/scratch
+          bash rust/tests/make_share.sh "$media"
+          mkdir -p "$scratch" && chmod 777 "$scratch"
+          password=$(openssl rand -hex 8); echo "::add-mask::$password"
+          sudo sysadminctl -addUser family -password "$password"
+          sudo sysadminctl -addUser plain -password "$password"
+          sudo pwpolicy -u family -sethashtypes SMB-NT on
+          sudo dscl . -passwd /Users/family "$password"
+          sudo sharing -a "$media" -S Media -s 001 -g 000 -R 1 || sudo sharing -a "$media" -S Media -s 001 -g 000
+          sudo sharing -a "$scratch" -S "Папка «Общие» (Ёлка)" -s 001 -g 000
+          sudo launchctl enable system/com.apple.smbd
+          sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.smbd.plist || true
+          for i in $(seq 20); do nc -z 127.0.0.1 445 && break; sleep 1; done
+          sharing -l
+          echo "MAC_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "SMB_TEST=127.0.0.1:445:family:$password:Media" >> "$GITHUB_ENV"
+      - name: Look at it by hand
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml --bin famcli
+          f=rust/target/debug/famcli; export FAMILY_NAS_PASSWORD="$MAC_PASSWORD"
+          for user in family plain; do
+            echo "== $user"; FAMILY_NAS="smb://$user@127.0.0.1/Media" $f shares || true
+          done
+          export FAMILY_NAS="smb://family@127.0.0.1/Media"
+          $f ls /Media || true
+          $f ls "/Media/Trips" || true
+          $f ls "/Папка «Общие» (Ёлка)" || true
+          mkdir -p "/Users/Shared/scratch/Lake 23:25 " "/Users/Shared/scratch/Ёжик"
+          $f ls "/Папка «Общие» (Ёлка)" | cat -v || true
+          echo "== guest"; FAMILY_NAS_PASSWORD= FAMILY_NAS="smb://127.0.0.1/Media" $f shares || true
+      - name: Rust tests
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast --manifest-path rust/Cargo.toml --test smb
