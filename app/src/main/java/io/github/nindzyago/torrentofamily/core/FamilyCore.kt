@@ -18,7 +18,10 @@ object FamilyCore {
     /**
      * Makes a handle; touches no network. [config] is JSON:
      * {"kind":"smb","host":"…","port":445,"user":"…","password":"…","share":"Media","cache":"/data/…","cacheMb":200}
-     * or {"kind":"dir","dir":"/sdcard/…","share":"Media","cache":…} for a local folder posing as the NAS.
+     * or {"kind":"folder","dir":"/storage/…/Photos","share":"Photos","cache":…} for a folder of the box, "dir" for one posing
+     * as the NAS, or {"kind":"pictures","cache":…,"cacheMb":200} for nothing but the cache of small pictures.
+     * With "as":"Photos 2" the paths begin with that name, and "share" may be a folder in a share; with "pictures":false
+     * there is no cache of small pictures.
      */
     @JvmStatic external fun open(config: String): Long
     @JvmStatic external fun close(handle: Long)
@@ -48,6 +51,12 @@ object FamilyCore {
      * or a DVD needs it), "early" (the archive is not walked yet, so nobody knows what needs it), or the code of an error.
      */
     @JvmStatic external fun remove(handle: Long, files: String): String
+
+    /**
+     * Which of the file [names] (a JSON array) some Final Cut library of this source may lead to, as a JSON array: they may
+     * lie in another source. Fails while this one was not read to the end yet.
+     */
+    @JvmStatic external fun needed(handle: Long, names: String): String
 
     /** Folders that match what was said or typed, best first, JSON. Uses the cached library only. */
     @JvmStatic external fun search(handle: Long, query: String): String

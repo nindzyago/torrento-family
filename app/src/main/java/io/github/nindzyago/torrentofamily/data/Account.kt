@@ -9,11 +9,13 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Where the archive lives. [kind] "smb": [host] is a name or an address, with ":port" when it is not 445.
- * [kind] "dir": [host] is the path of a local folder that poses as the NAS (demo and tests).
+ * A place the pictures come from. [kind] "smb": [host] is a name or an address, with ":port" when it is not 445, and [share]
+ * a share or a folder in it, "Public/Photos". "folder": [host] is the path of a folder of the box or of a stick, and [share]
+ * its name. "dir": a folder that poses as the NAS (demo and tests).
  */
 data class Nas(
     val kind: String,
@@ -21,16 +23,46 @@ data class Nas(
     val share: String,
     val user: String,
     val password: String,
+    /** the name it is shown under when that is not simply [share] */
+    val shown: String? = null,
 ) {
+    /** The first part of all paths of this source; no two sources have the same. */
+    val name: String get() = shown ?: share.trim('/')
+
+    /** Shown as it is, so links in it may lead to other shares. */
+    internal val open get() = shown == null && kind != "folder"
+
     /** No password in logs and crash reports. */
     override fun toString() = "Nas($kind, $share)"
 
     /** The configuration of FamilyCore.open. */
-    internal fun config(cacheDir: String, cacheMb: Int): String {
-        val json = JSONObject().put("kind", kind).put("share", share.trim('/')).put("cache", cacheDir).put("cacheMb", cacheMb)
-        if (kind == "dir") return json.put("dir", host).toString()
+    internal fun config(cacheDir: String): String {
+        val json = JSONObject().put("kind", kind).put("share", share.trim('/')).put("cache", cacheDir).put("pictures", false)
+        if (kind == "dir" || kind == "folder") return json.put("dir", host).toString()
         val (name, port) = splitHost(host)
+        if (shown != null) json.put("as", shown)
         return json.put("host", name).put("port", port).put("user", user).put("password", password).toString()
+    }
+
+    /** One of them shows files of the other: a file must have one path only. */
+    internal fun overlaps(other: Nas): Boolean {
+        fun place(n: Nas) = if (n.kind == "smb") {
+            splitHost(n.host).let { (host, port) -> "$host:$port/" } + n.share.trim('/') + "/"
+        } else n.host.trimEnd('/') + "/"
+        if ((kind == "smb") != (other.kind == "smb")) return false
+        val (a, b) = place(this).lowercase() to place(other).lowercase()
+        return a.startsWith(b) || b.startsWith(a)
+    }
+
+    /** With a name that none of [others] has. The same share instead of [old] keeps its name, and with it hearts and history. */
+    internal fun named(others: List<Nas>, old: Nas? = null): Nas {
+        if (old != null && old.kind == kind && old.share == share) return copy(shown = old.shown)
+        val plain = share.trim('/')
+        if (others.isEmpty() && '/' !in plain) return copy(share = plain, shown = null)
+        val base = plain.substringAfterLast('/')
+        val taken = others.mapTo(HashSet()) { it.name.lowercase() }
+        val free = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { it.lowercase() !in taken }
+        return if (kind == "folder") copy(share = free, shown = null) else copy(share = plain, shown = free)
     }
 
     companion object {
@@ -45,51 +77,61 @@ data class Nas(
     }
 }
 
+private const val STORE = "AndroidKeyStore"
+private const val ALIAS = "nas-password"
+private const val TRANSFORMATION = "AES/GCM/NoPadding"
+private const val SOURCES = "sources"
+
 /**
- * The saved login. The password is encrypted with a key that never leaves the Android Keystore; the app is not backed
- * up, so nothing of it gets off the box.
+ * The saved sources. Passwords are encrypted with a key that never leaves the Android Keystore; the app is not backed up, so
+ * nothing of them gets off the box.
  */
 class Accounts(context: Context) {
     private val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
 
-    /** Quick answer without touching the Keystore. */
-    val saved: Boolean get() = prefs.contains(HOST)
+    /** All sources without their passwords; quick, the Keystore is not touched. */
+    @Synchronized
+    fun names(): List<Nas> = saved().map { it.nas }
 
-    /** Null when nothing is saved or the key is gone (a factory reset of the Keystore): sign in again. */
-    fun load(): Nas? {
-        val host = prefs.getString(HOST, null) ?: return null
-        val secret = prefs.getString(PASSWORD, null) ?: return null
-        val password = runCatching { decrypt(secret) }.getOrNull() ?: return null
-        return Nas(
-            kind = prefs.getString(KIND, null) ?: "smb",
-            host = host,
-            share = prefs.getString(SHARE, null).orEmpty(),
-            user = prefs.getString(USER, null).orEmpty(),
-            password = password,
-        )
+    /** Null when there is no such source or the key is gone (a factory reset of the Keystore): sign in again. */
+    @Synchronized
+    fun load(name: String): Nas? {
+        val found = saved().firstOrNull { it.nas.name == name } ?: return null
+        return runCatching { found.nas.copy(password = decrypt(found.secret)) }.getOrNull()
     }
 
-    /** With a broken Keystore the login works until the app is closed: better than a password in plain text. */
-    fun save(nas: Nas) {
+    /** In place of [instead], or as one more. With a broken Keystore the login works until the app is closed: better than a password in plain text. */
+    @Synchronized
+    fun save(nas: Nas, instead: String?) {
+        val old = saved()
+        val others = old.filter { it.nas.name != instead }
         val secret = runCatching { encrypt(nas.password) }.recoverCatching {
-            // a key that got damaged does not heal: make a new one
+            // a key that got damaged does not heal: make a new one, unless other passwords still need it
+            if (others.any { it.nas.kind == "smb" && runCatching { decrypt(it.secret) }.isSuccess }) throw it
             keys().deleteEntry(ALIAS)
             encrypt(nas.password)
         }.getOrNull()
-        prefs.edit().clear().apply {
-            if (secret != null) {
-                putString(KIND, nas.kind)
-                putString(HOST, nas.host)
-                putString(SHARE, nas.share)
-                putString(USER, nas.user)
-                putString(PASSWORD, secret)
-            }
-        }.commit()
+        val new = secret?.let { Saved(nas.copy(password = ""), it) }
+        write(if (old.any { it.nas.name == instead }) old.mapNotNull { if (it.nas.name == instead) new else it } else others + listOfNotNull(new))
     }
 
-    fun clear() {
-        prefs.edit().clear().commit()
-        runCatching { keys().deleteEntry(ALIAS) }
+    @Synchronized
+    fun remove(name: String) = write(saved().filter { it.nas.name != name })
+
+    internal data class Saved(val nas: Nas, val secret: String)
+
+    private fun saved(): List<Saved> {
+        prefs.getString(SOURCES, null)?.let { return decode(it) }
+        // up to 0.5 there was one login, in these fields
+        val host = prefs.getString("host", null) ?: return emptyList()
+        val nas = Nas(prefs.getString("kind", null) ?: "smb", host, prefs.getString("share", null).orEmpty(), prefs.getString("user", null).orEmpty(), "")
+        return listOf(Saved(nas, prefs.getString("secret", null) ?: return emptyList()))
+    }
+
+    /** The old fields go away only now, together with the first change. */
+    private fun write(all: List<Saved>) {
+        prefs.edit().clear().apply { if (all.isNotEmpty()) putString(SOURCES, encode(all)) }.commit()
+        if (all.isEmpty()) runCatching { keys().deleteEntry(ALIAS) }
     }
 
     private fun keys(): KeyStore = KeyStore.getInstance(STORE).apply { load(null) }
@@ -119,14 +161,18 @@ class Accounts(context: Context) {
         return String(cipher.doFinal(bytes, body, bytes.size - body))
     }
 
-    private companion object {
-        const val STORE = "AndroidKeyStore"
-        const val ALIAS = "nas-password"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val KIND = "kind"
-        const val HOST = "host"
-        const val SHARE = "share"
-        const val USER = "user"
-        const val PASSWORD = "secret"
+    internal companion object {
+        fun encode(all: List<Saved>): String = JSONArray(all.map { (nas, secret) ->
+            JSONObject().put("kind", nas.kind).put("host", nas.host).put("share", nas.share).put("user", nas.user).put("shown", nas.shown).put("secret", secret)
+        }).toString()
+
+        fun decode(text: String): List<Saved> = runCatching {
+            val all = JSONArray(text)
+            List(all.length()) { i ->
+                val o = all.getJSONObject(i)
+                fun text(key: String) = o.optString(key)
+                Saved(Nas(text("kind"), text("host"), text("share"), text("user"), "", text("shown").ifEmpty { null }), text("secret"))
+            }
+        }.getOrDefault(emptyList())
     }
 }

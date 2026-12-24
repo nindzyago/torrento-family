@@ -5,122 +5,97 @@ import io.github.nindzyago.torrentofamily.core.FamilyCore
 import io.github.nindzyago.torrentofamily.core.NasException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
 /**
- * The archive as the screens see it, and the only owner of the native core. Lives as long as the app: a screen that
- * goes away does not stop the walk over the NAS.
- *
- * A refused password is tried once and never again on its own: DSM blocks the address of a box that keeps trying.
- * Until the first answer of the NAS (and after a refusal) nothing else may knock on it either, see [net].
+ * The archive as the screens see it: all sources together, each an [Archive] of its own. The first part of a path says
+ * which one it belongs to. Lives as long as the app: a screen that goes away does not stop the walk over the NAS.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class Library(context: Context, private val settings: Settings, private val hidden: Hidden, private val scope: CoroutineScope) {
     private val accounts = Accounts(context)
     private val cores = File(context.noBackupFilesDir, "nas")
+    private val small = File(context.noBackupFilesDir, "small")
 
-    private val _state = MutableStateFlow(LibraryState(signedIn = accounts.saved))
-    val state: StateFlow<LibraryState> = _state
+    private val archives = MutableStateFlow(accounts.names().map(::saved))
 
-    private val current = MutableStateFlow<Core?>(null)
-    private var core: Core?
-        get() = current.value
-        set(value) { current.value = value }
+    val state: StateFlow<LibraryState> = archives
+        .flatMapLatest { all -> if (all.isEmpty()) flow { emit(LibraryState()) } else combine(all.map { it.state }) { together(all, it.asList()) } }
+        .stateIn(scope, SharingStarted.Eagerly, together(archives.value, archives.value.map { it.state.value }))
 
-    /** After a cold start a screen is there a moment before the core. */
-    private suspend fun opened() {
-        if (core == null && _state.value.signedIn) withTimeoutOrNull(OPEN_MS) { current.first { it != null } }
-    }
-
-    /** Guards [core] and [session]; never held during a request to the NAS. */
-    private val lock = Mutex()
-    private var session: Job? = null
-    /** Only one walk at a time: the core lets a second one return at once, and its work would be lost. */
-    private val walking = Mutex()
-    /** The connection broke while somebody was using it. */
-    private val trouble = Channel<Unit>(Channel.CONFLATED)
-    /** The NAS refused the password on some connection: no more checks until a person acts. */
-    @Volatile private var denied = false
+    /** Changes of the list of sources, one after another. */
+    private val changing = Mutex()
 
     /** How many cores are open on each folder of [cores]: two when a login that is in use is checked once more. */
     private val inUse = HashMap<File, Int>()
 
     private var watching = false
 
-    /** The last whole album: the viewer opens the one the grid has just shown. */
-    @Volatile private var lastAlbum: Album? = null
+    private fun saved(nas: Nas) = Archive(nas, scope, { forCore(nas) }) { accounts.load(nas.name)?.let(::openCore) }
 
-    /** An album goes into [lastAlbum] only while it belongs to the edition it was read in. */
-    private val albumLock = Any()
+    /** The source a file or a folder belongs to. */
+    private fun archiveOf(path: String): Archive? {
+        val name = path.substring(minOf(1, path.length)).substringBefore('/')
+        val all = archives.value
+        // links of a NAS that is shown as it is may lead to its other shares
+        return all.firstOrNull { it.nas.name == name } ?: all.firstOrNull { it.nas.open }
+    }
 
-    private class Album(val core: Core, val path: String, val at: Long, val page: AlbumPage)
+    private fun archive(path: String): Archive = archiveOf(path) ?: throw NasException("offline", "no such source")
 
     /**
-     * Shows what was known last time and looks for news on the NAS. Call it on every start of the screen: a box is
+     * Shows what was known last time and looks for news in all sources. Call it on every start of the screen: a box is
      * never switched off, and the app may stay in memory for weeks. Costs nothing when there is nothing to do.
      */
+    @Synchronized
     fun start() {
-        scope.launch {
-            lock.withLock {
-                if (!watching) {
-                    watching = true
-                    scope.launch { followSettings() }
-                }
-                val now = _state.value.connection
-                when {
-                    session?.isActive == true && now !is Connection.Offline -> wake.trySend(Unit)
-                    !refused(now) -> begin(checked = false)
-                }
-            }
+        if (!watching) {
+            watching = true
+            scope.launch { followSettings() }
         }
+        archives.value.forEach { it.start() }
     }
 
-    /** Tries to connect again, also after a refused password: the user asked for it. A good connection is only checked. */
-    fun retry() {
-        scope.launch {
-            lock.withLock {
-                val now = _state.value
-                when {
-                    session?.isActive != true || now.connection is Connection.Offline -> begin(checked = false)
-                    now.connection == Connection.Online -> {
-                        // nothing was found last time: look again, not only knock
-                        if (now.films.isEmpty()) force = true
-                        trouble.trySend(Unit)
-                    }
-                }
-            }
-        }
+    /** Tries to connect again the source of [path], or all of them. */
+    fun retry(path: String = "") {
+        if (path.isEmpty()) archives.value.forEach { it.retry() } else archiveOf(path)?.retry()
     }
 
-    /** Checks a login and, when it is good, saves it and starts reading. Throws [NasException]; nothing changes then. */
-    suspend fun connect(nas: Nas) {
+    /**
+     * Checks a source and, when it is good, saves it and starts reading. [instead]: the name of the source it replaces, null
+     * for one more. Throws [NasException], "twice" when it is there already; nothing changes then.
+     */
+    suspend fun connect(wanted: Nas, instead: String? = null) {
         var made: Core? = null
+        var named = wanted
         try {
             withContext(Dispatchers.IO) {
-                val fresh = openCore(nas).also { made = it }
+                val others = archives.value.map { it.nas }.filter { it.name != instead }
+                if (others.any { it.overlaps(wanted) }) throw NasException("twice", "this source is there already")
+                named = wanted.named(others, archives.value.firstOrNull { it.nas.name == instead }?.nas)
+                val fresh = openCore(named).also { made = it }
                 fresh.call { FamilyCore.check(it) }
                 // a good password is not enough: is the folder there, and may this user read it?
                 fresh.call { FamilyCore.folder(it, fresh.root, true) }
@@ -130,38 +105,39 @@ class Library(context: Context, private val settings: Settings, private val hidd
             throw e
         }
         // from here to the end even if the sign-in screen is closed now: a login is taken as a whole or not at all
+        val nas = named
         withContext(NonCancellable) {
-            lock.withLock {
+            changing.withLock {
                 try {
-                    withContext(Dispatchers.IO) { accounts.save(nas) }
+                    withContext(Dispatchers.IO) { accounts.save(nas, instead) }
                 } catch (e: Throwable) {
                     made?.let(::discard)
                     throw e
                 }
-                session?.cancel()
-                val old = core
-                core = made
-                lastAlbum = null
-                _state.value = LibraryState(connection = Connection.Online, signedIn = true)
-                if (old != null) if (old.dir == made?.dir) close(old) else discard(old)
-                begin(checked = true)
+                val new = Archive(nas.copy(password = ""), scope, { forCore(nas) }, made) { accounts.load(nas.name)?.let(::openCore) }
+                val old = archives.value.firstOrNull { it.nas.name == instead }
+                archives.value = if (old == null) archives.value + new else archives.value.map { if (it === old) new else it }
+                old?.close()?.let { if (it.dir == made?.dir) close(it) else discard(it) }
+                new.begin()
+                // whoever goes on from here finds the source in the state
+                state.first { s -> s.sources.any { it.name == nas.name } }
             }
         }
     }
 
-    /** Forgets the login and everything read from the NAS. */
-    fun signOut() {
+    /** Forgets the source [name], its login and everything read from it. */
+    fun disconnect(name: String) {
         scope.launch {
-            lock.withLock {
-                session?.cancel()
-                session = null
-                val old = core
-                core = null
-                lastAlbum = null
-                _state.value = LibraryState()
+            changing.withLock {
+                val old = archives.value.firstOrNull { it.nas.name == name } ?: return@withLock
+                archives.value -= old
                 withContext(Dispatchers.IO) {
-                    accounts.clear()
-                    if (old != null) discard(old) else cores.deleteRecursively()
+                    accounts.remove(name)
+                    // nobody can tell whose the small pictures are
+                    clearCache()
+                    val core = old.close()
+                    if (core != null) discard(core)
+                    if (archives.value.isEmpty()) synchronized(inUse) { if (inUse.isEmpty()) cores.deleteRecursively() }
                 }
             }
         }
@@ -169,45 +145,33 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     /**
      * What is known about a folder at once, then what the NAS says now. Throws only when there is nothing to show.
-     * An empty [folder] is the whole archive.
+     * An empty [folder] is the whole archive: the only source, or a list of them.
      */
-    fun folder(folder: String): Flow<FolderPage> = flow {
-        opened()
-        val path = folder.ifEmpty { core?.root ?: throw NasException("offline", "not signed in") }
-        val cached = local { FamilyCore.folder(it, path, false) }?.let(CoreJson::folder)
-        if (cached != null) emit(cached)
-        val now = fresh(cached != null) { FamilyCore.folder(it, path, true) }?.let(CoreJson::folder)
-        if (now != null) {
-            if (now != cached) emit(now)
-        } else if (cached == null) throw NasException("notfound", path)
-    }.flowOn(Dispatchers.IO)
+    fun folder(folder: String): Flow<FolderPage> {
+        if (folder.isNotEmpty()) return flow { emitAll(archive(folder).folder(folder)) }
+        return archives.map { all -> all.singleOrNull() to all.isEmpty() }.distinctUntilChanged().flatMapLatest { (only, none) ->
+            when {
+                none -> throw NasException("offline", "no sources")
+                only != null -> only.folder(only.root)
+                else -> state.map(::sourcesPage).distinctUntilChanged()
+            }
+        }
+    }
 
     /** Everything below a folder; like [folder], the known list first. */
     fun album(path: String): Flow<List<MediaItem>> = pages(path).map { it.items }.distinctUntilChanged()
 
     /** As [album], with what is hidden in it. */
-    internal fun pages(path: String): Flow<AlbumPage> = flow {
-        opened()
-        val edition = _state.value.edition
-        val owner = core
-        val last = lastAlbum?.takeIf { it.core === owner && it.path == path }
-        val cached = last?.page ?: local { FamilyCore.album(it, path, false) }?.let(CoreJson::album)
-        if (cached != null) emit(cached)
-        // the grid has asked the NAS a moment ago, no need for the viewer to do it again
-        if (last != null && now() - last.at < FRESH_MS) return@flow
-        val found = fresh(cached != null) { FamilyCore.album(it, path, true) }?.let(CoreJson::album)
-        if (found != null) {
-            // something was hidden meanwhile: this list is of no use to the next screen
-            synchronized(albumLock) { if (owner != null && edition == _state.value.edition) lastAlbum = Album(owner, path, now(), found) }
-            if (found.items != cached?.items || found.hidden != cached.hidden) emit(found)
-        } else if (cached == null) throw NasException("notfound", path)
-    }.flowOn(Dispatchers.IO)
+    internal fun pages(path: String): Flow<AlbumPage> = flow { emitAll(archive(path).pages(path)) }
 
-    suspend fun search(query: String): List<Node> =
-        withContext(Dispatchers.IO) {
-            opened()
-            CoreJson.hits(local { FamilyCore.search(it, query) })
+    /** The best of every source first. */
+    suspend fun search(query: String): List<Node> = withContext(Dispatchers.IO) {
+        val found = archives.value.map { a ->
+            a.opened()
+            runCatching { CoreJson.hits(a.local { FamilyCore.search(it, query) }) }.getOrDefault(emptyList())
         }
+        inTurn(found)
+    }
 
     /** Makes [item] the picture of [film]; the main screen changes at once. */
     fun setCover(film: Node, item: MediaItem) = settings.update { it.copy(covers = it.covers + (film.path to item.path)) }
@@ -217,12 +181,12 @@ class Library(context: Context, private val settings: Settings, private val hidd
     /** Puts [items] out of sight everywhere; returns when the lists are without them. The files stay as they are. */
     suspend fun hide(items: List<MediaItem>) {
         withContext(Dispatchers.Default) { hidden.add(items) }
-        tellCore()
+        archives.value.forEach { it.tellCore() }
     }
 
     suspend fun unhide(items: List<MediaItem>) {
         withContext(Dispatchers.Default) { hidden.remove(items.mapTo(HashSet()) { it.path }) }
-        tellCore()
+        archives.value.forEach { it.tellCore() }
     }
 
     /** Paths that are not on the NAS any more; for the other lists of the user. */
@@ -254,7 +218,7 @@ class Library(context: Context, private val settings: Settings, private val hidd
             } finally {
                 withContext(NonCancellable) {
                     hidden.save()
-                    tellCore()
+                    archives.value.forEach { it.tellCore() }
                 }
                 _deletion.update { it?.copy(running = false, stopped = stopDeleting && it.done < it.total) }
             }
@@ -276,16 +240,20 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     /** False when the NAS is gone. */
     private suspend fun deletePortion(all: List<MediaItem>): Boolean {
+        val archive = archiveOf(all[0].path) ?: return true
         // it may only be waking up
-        online()
+        archive.online()
         if (stopDeleting) return false
         // brought back a moment ago: not to be touched
-        val items = stillHidden(all)
-        _deletion.update { it?.copy(total = it.total - (all.size - items.size)) }
+        val wanted = stillHidden(all)
+        _deletion.update { it?.copy(total = it.total - (all.size - wanted.size)) }
+        val needed = neededElsewhere(archive, wanted)
+        val items = if (needed == null) emptyList() else wanted.filter { it.name !in needed }
+        _deletion.update { it?.plus(List(wanted.size - items.size) { if (needed == null) "early" else "kept" }) }
         if (items.isEmpty()) return true
         val files = JSONArray(items.map { JSONObject().put("p", it.path).put("s", it.size).put("m", it.mtime) }).toString()
         val answers = try {
-            withContext(Dispatchers.IO) { JSONArray(net { FamilyCore.remove(it, files) }) }.let { a -> List(a.length()) { a.getString(it) } }
+            withContext(Dispatchers.IO) { JSONArray(archive.net { FamilyCore.remove(it, files) }) }.let { a -> List(a.length()) { a.getString(it) } }
         } catch (e: NasException) {
             _deletion.update { it?.broken(e.code) }
             return false
@@ -296,297 +264,133 @@ class Library(context: Context, private val settings: Settings, private val hidd
         onDeleted(gone)
         val away = answers.firstOrNull { it in Deletion.AWAY }
         _deletion.update { d -> d?.plus(answers)?.let { if (away == null) it else it.broken(away) } }
-        if (away != null) failed(NasException(away, "during a deletion"))
+        if (away != null) archive.failed(NasException(away, "during a deletion"))
         return away == null
+    }
+
+    /**
+     * Names of [items] that a Final Cut library of another source may lead to: [archive] knows only its own ones. Null when
+     * some source was not read to the end yet and nobody knows what it needs.
+     */
+    private suspend fun neededElsewhere(archive: Archive, items: List<MediaItem>): Set<String>? = withContext(Dispatchers.IO) {
+        val names = JSONArray(items.map { it.name }).toString()
+        archives.value.filter { it !== archive }.flatMapTo(HashSet()) { other ->
+            other.opened()
+            try {
+                JSONArray(other.local { FamilyCore.needed(it, names) }).let { a -> List(a.length()) { a.getString(it) } }
+            } catch (e: NasException) {
+                return@withContext null
+            }
+        }
+    }
+
+    // ---- small pictures on the box ----
+
+    private var smallCore: Core? = null
+    private val smallLock = Any()
+
+    /** One place for the small pictures of all sources, opened when it is needed first. Blocks. */
+    private fun pictures(): Core = synchronized(smallLock) {
+        smallCore?.let { return it }
+        val own = File(small, "pictures")
+        if (!own.exists()) {
+            small.mkdirs()
+            // up to 0.5 there was one source, and it had them in its folder
+            cores.listFiles().orEmpty().map { File(it, "pictures") }.firstOrNull { it.isDirectory }?.renameTo(own)
+        }
+        val config = JSONObject().put("kind", "pictures").put("share", "none").put("cache", small.path).put("cacheMb", settings.choices.value.cacheMb)
+        Core.open(config.toString(), "/none", small).also { smallCore = it }
+    }
+
+    /** Blocks. Null when it is not there. */
+    internal fun smallPicture(key: String): ByteArray? = runCatching { pictures().call { FamilyCore.cacheGet(it, key) } }.getOrNull()
+
+    /** Blocks. A failure costs only another read from the NAS later. */
+    internal fun keepSmallPicture(key: String, data: ByteArray) {
+        runCatching { pictures().call { FamilyCore.cachePut(it, key, data) } }
     }
 
     /** Bytes that are still free on the box. */
     suspend fun freeSpace(): Long = withContext(Dispatchers.IO) { cores.parentFile?.usableSpace ?: 0L }
 
     /** Bytes of pictures kept on the box. */
-    suspend fun cacheSize(): Long = withContext(Dispatchers.IO) { runCatching { local { FamilyCore.cacheSize(it) } }.getOrDefault(0L) }
+    suspend fun cacheSize(): Long = withContext(Dispatchers.IO) { runCatching { pictures().call { FamilyCore.cacheSize(it) } }.getOrDefault(0L) }
 
     suspend fun clearCache() {
-        withContext(Dispatchers.IO) { runCatching { local { FamilyCore.cacheClear(it) } } }
+        withContext(Dispatchers.IO) { runCatching { pictures().call { FamilyCore.cacheClear(it) } } }
     }
 
     // ---- for pictures and videos ----
 
-    /** Waits while the NAS is being called or its disk wakes up; false when it does not answer. */
-    internal suspend fun online(): Boolean =
-        state.first { it.connection == Connection.Online || it.connection is Connection.Offline || !it.signedIn }.connection == Connection.Online
+    /** Waits while the source of [path] is being called or its disk wakes up; false when it does not answer. */
+    internal suspend fun online(path: String): Boolean = archiveOf(path)?.online() == true
 
-    /** Waits until the NAS is there, however long it takes. */
-    internal suspend fun awaitOnline() {
-        state.first { it.connection == Connection.Online }
+    /** Without waiting. */
+    internal fun isOnline(path: String): Boolean = archiveOf(path)?.state?.value?.connection == Connection.Online
+
+    /** Waits until the source of [path] is there, however long it takes; false when there is no such source. */
+    internal suspend fun awaitOnline(path: String): Boolean {
+        val archive = archiveOf(path) ?: return false
+        archive.awaitOnline()
+        return true
     }
 
-    /** A call that stays on the box. Blocks. */
-    internal fun <T> local(block: (Long) -> T): T =
-        (core ?: throw NasException("offline", "not signed in")).call(block)
-
-    /** A call that may go to the NAS. Blocks; fails at once while there is no connection. */
-    internal fun <T> net(block: (Long) -> T): T {
-        val core = reachable()
-        return watched(core) { core.call(block) }
-    }
+    /** A call that may go to the source of [path]. Blocks; fails at once while there is no connection. */
+    internal fun <T> net(path: String, block: (Long) -> T): T = archive(path).net(block)
 
     /** Opens a file for reading by pieces. Blocks. */
-    internal fun openFile(path: String): NasFile {
-        val core = reachable()
-        return watched(core) { NasFile.open(core, path) }
-    }
+    internal fun openFile(path: String): NasFile = archive(path).openFile(path)
 
     /** Tells that a read of an open file failed: the connection may be gone. */
-    internal fun failed(e: NasException) {
-        if (e.code == "auth") {
-            // another connection may still be signed in: a check would pass, and the refused password would be tried again
-            denied = true
-            core?.let { connection(it, Connection.Offline("auth")) }
-        }
-        // a NAS whose plug was pulled does not say goodbye: all that is seen of it is a timeout
-        if (e.code == "offline" || e.code == "timeout" || e.code == "auth") trouble.trySend(Unit)
+    internal fun failed(path: String, e: NasException) {
+        archiveOf(path)?.failed(e)
     }
 
-    private fun reachable(): Core {
-        val connection = _state.value.connection
-        if (connection != Connection.Online) throw NasException((connection as? Connection.Offline)?.code ?: "offline", "no connection")
-        return core ?: throw NasException("offline", "not signed in")
-    }
+    // ---- cores ----
 
-    private inline fun <T> watched(core: Core, block: () -> T): T = try {
-        block()
-    } catch (e: NasException) {
-        if (core === this.core) failed(e)
-        throw e
-    }
-
-    // ---- the session: connect, walk, wait ----
-
-    /** A new start of the screen: maybe it is time for another walk. */
-    private val wake = Channel<Unit>(Channel.CONFLATED)
-
-    private fun begin(checked: Boolean) {
-        session?.cancel()
-        denied = false
-        session = scope.launch { live(checked) }
-    }
-
-    private suspend fun live(checked: Boolean) {
-        val core = lock.withLock {
-            // stored inside the block: a cancelled withContext drops its result, and the handle would leak
-            val opened = this@Library.core ?: withContext(Dispatchers.IO) {
-                accounts.load()?.let { runCatching { openCore(it) }.getOrNull() }.also { this@Library.core = it }
-            }
-            // the saved login cannot be read: ask for it again
-            if (opened == null) _state.value = LibraryState()
-            opened
-        } ?: return
-        publish(core)
-        var tries = 0
-        // walks in a row that broke off, and when the next one may start
-        var broken = 0
-        var walkAt = now()
-        var good = checked
-        while (true) {
-            if (!good && denied) {
-                connection(core, Connection.Offline("auth"))
-                return
-            }
-            if (!good && !check(core, again = tries > 0)) {
-                if (refused(_state.value.connection)) return
-                delay(RETRY_MS[tries.coerceAtMost(RETRY_MS.lastIndex)])
-                tries++
-                continue
-            }
-            tries = 0
-            while (trouble.tryReceive().isSuccess) Unit
-            if (now() >= walkAt) {
-                broken = if (!due(core)) {
-                    // the check has read the listings again, and may know more about the films than the saved list
-                    publish(core)
-                    0
-                } else if (walk(core)) 0 else broken + 1
-                // later and later: a walk that always breaks off must not turn into a fast loop
-                if (broken > 0) walkAt = now() + RETRY_MS[(broken - 1).coerceAtMost(RETRY_MS.lastIndex)]
-            }
-            // a new start of the screen only looks at the clock, a broken connection has to be checked
-            good = if (broken == 0) {
-                select {
-                    trouble.onReceive { false }
-                    wake.onReceive { true }
-                }
-            } else {
-                withTimeoutOrNull((walkAt - now()).coerceAtLeast(1)) {
-                    trouble.receive()
-                    false
-                } ?: true
-            }
-        }
-    }
-
-    private suspend fun check(core: Core, again: Boolean): Boolean = coroutineScope {
-        // a retry on its own keeps saying that the NAS is away until it answers
-        if (!again) connection(core, Connection.Connecting)
-        val waking = launch {
-            delay(WAKING_MS)
-            _state.update { if (it.connection == Connection.Connecting) it.copy(connection = Connection.Waking) else it }
-        }
-        val result = try {
-            withContext(Dispatchers.IO) {
-                core.call { FamilyCore.check(it) }
-                // signing in does not touch the disk, a listing does: this is where a sleeping one makes us wait
-                core.call { FamilyCore.folder(it, core.root, true) }
-            }
-            Connection.Online
-        } catch (e: NasException) {
-            Connection.Offline(e.code)
-        } finally {
-            waking.cancel()
-        }
-        connection(core, result)
-        result == Connection.Online
-    }
-
-    private fun connection(core: Core, value: Connection) {
-        if (core === this.core) _state.update { it.copy(connection = value) }
-    }
-
-    /** Walks when films are not counted yet or the last walk was some time ago. */
-    private suspend fun due(core: Core): Boolean = withContext(Dispatchers.IO) {
-        val page = runCatching { CoreJson.library(core.call { FamilyCore.library(it) }) }.getOrNull() ?: return@withContext true
-        force || page.films.any { it.total < 0 } || System.currentTimeMillis() / 1000 - page.scanned !in 0..WALK_S
-    }
-
-    @Volatile private var force = false
-
-    private suspend fun walk(core: Core): Boolean = walking.withLock {
-        force = false
-        var whole = true
-        val dirty = Channel<Unit>(Channel.CONFLATED)
-        try {
-            coroutineScope {
-                val publisher = launch {
-                    while (true) {
-                        dirty.receive()
-                        publish(core)
-                        delay(PUBLISH_MS)
-                    }
-                }
-                var done = false
-                // a blocking call does not feel that its coroutine is cancelled: tell the core
-                val stopper = launch {
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        if (!done) withContext(NonCancellable + Dispatchers.IO) { runCatching { core.call { FamilyCore.cancelRefresh(it) } } }
-                    }
-                }
-                try {
-                    withContext(Dispatchers.IO) {
-                        core.call { handle ->
-                            FamilyCore.refresh(handle) { counted, total ->
-                                if (total > 0 && core === this@Library.core) _state.update { it.copy(scan = counted to total) }
-                                dirty.trySend(Unit)
-                            }
-                        }
-                    }
-                } finally {
-                    done = true
-                    stopper.cancel()
-                    publisher.cancel()
-                }
-            }
-        } catch (e: NasException) {
-            whole = false
-            force = true
-            failed(e)
-        } finally {
-            if (core === this.core) _state.update { it.copy(scan = null) }
-        }
-        publish(core)
-        whole
-    }
-
-    private suspend fun publish(core: Core) {
-        val page = withContext(Dispatchers.IO) { runCatching { CoreJson.library(core.call { FamilyCore.library(it) }) }.getOrNull() } ?: return
-        if (core !== this.core) return
-        // an album may have got new pictures, or links whose files were found only now
-        if (page.films != _state.value.films) lastAlbum = null
-        _state.update {
-            it.copy(films = page.films, sections = page.sections, known = it.known || page.scanned > 0 || page.films.isNotEmpty() || page.sections.isNotEmpty())
-        }
+    /** What the core of [nas] has to know of the choices: of what is hidden only its own. */
+    private fun forCore(nas: Nas): String {
+        val mine = "/${nas.name}/"
+        val others = archives.value.map { it.nas }.filter { it.name != nas.name }.map { "/${it.name}/" }
+        // as in archiveOf: what belongs to nobody else may be in another share of this one
+        val paths = hidden.paths.value.filterTo(LinkedHashSet()) { p -> p.startsWith(mine) || nas.open && others.none(p::startsWith) }
+        return Settings.forCore(settings.choices.value, paths)
     }
 
     private suspend fun followSettings() {
         var cinema = settings.choices.value.cinema
         var room = settings.choices.value.cacheMb
         settings.choices.collect { choices ->
-            if (core == null) return@collect
-            tellCore()
+            archives.value.forEach { it.tellCore() }
             if (choices.cacheMb != room) {
                 room = choices.cacheMb
-                withContext(Dispatchers.IO) { runCatching { local { FamilyCore.cacheLimit(it, room) } } }
+                withContext(Dispatchers.IO) { runCatching { pictures().call { FamilyCore.cacheLimit(it, room) } } }
             }
             if (choices.cinema != cinema) {
+                val changed = (choices.cinema.entries - cinema.entries).map { it.key }
                 cinema = choices.cinema
-                // other sections became films: count them now, not in half an hour
-                force = true
-                lock.withLock { if (_state.value.connection == Connection.Online) begin(checked = true) }
+                archives.value.filter { a -> changed.any { it.startsWith(a.root + "/") } }.forEach { it.walkAgain() }
             }
         }
-    }
-
-    private val telling = Mutex()
-
-    /** Gives the core the choices and the hidden files as they are now, if it does not know them yet. */
-    private suspend fun tellCore() = telling.withLock {
-        val core = core ?: return@withLock
-        withContext(Dispatchers.IO) {
-            val text = Settings.forCore(settings.choices.value, hidden.paths.value)
-            if (text == core.told) return@withContext
-            runCatching { core.call { FamilyCore.configure(it, text) } }.onSuccess { core.told = text }
-        }
-        lastAlbum = null
-        publish(core)
-        synchronized(albumLock) {
-            lastAlbum = null
-            _state.update { it.copy(edition = it.edition + 1) }
-        }
-    }
-
-    /**
-     * A fresh answer. With something on the screen already ([patient]) it waits for the NAS as long as the screen is
-     * open and keeps quiet about errors; otherwise it tells what is wrong.
-     */
-    private suspend fun fresh(patient: Boolean, block: (Long) -> String?): String? {
-        if (patient) {
-            awaitOnline()
-            return try {
-                net(block)
-            } catch (e: NasException) {
-                null
-            }
-        }
-        online()
-        return net(block)
     }
 
     private fun openCore(nas: Nas): Core {
         val dir = File(cores, id(nas))
+        // before the core can take it for something old
+        if (!small.exists()) pictures()
         synchronized(inUse) {
             inUse[dir] = (inUse[dir] ?: 0) + 1
             dir.mkdirs()
         }
         val core = try {
-            Core.open(nas.config(dir.path, settings.choices.value.cacheMb), "/" + nas.share.trim('/'), dir)
+            Core.open(nas.config(dir.path), "/" + nas.name, dir)
         } catch (e: Throwable) {
             left(dir, delete = false)
             throw e
         }
         core.onClosed = { left(dir, delete = false) }
         try {
-            val text = Settings.forCore(settings.choices.value, hidden.paths.value)
+            val text = forCore(nas)
             core.call { FamilyCore.configure(it, text) }
             core.told = text
         } catch (e: Throwable) {
@@ -618,22 +422,58 @@ class Library(context: Context, private val settings: Settings, private val hidd
         Unit
     }
 
-    companion object {
-        private const val WAKING_MS = 3_000L
-        private const val OPEN_MS = 10_000L
-        /** Parsing the whole library on every counted album would keep a slow core busy. */
-        private const val PUBLISH_MS = 1_500L
-        private const val WALK_S = 30 * 60L
-        private const val FRESH_MS = 5 * 60 * 1000L
-        private val RETRY_MS = longArrayOf(5_000, 10_000, 20_000, 60_000)
-
-        private fun now() = System.nanoTime() / 1_000_000
-
-        private fun refused(c: Connection) = c is Connection.Offline && c.code == "auth"
-
-        /** Every NAS has its own cache: another login must not show the pictures of this one. */
-        internal fun id(nas: Nas): String =
+    internal companion object {
+        /** Every NAS has its own folder: another login must not show the pictures of this one. */
+        fun id(nas: Nas): String =
             MessageDigest.getInstance("SHA-1").digest("${nas.kind}|${nas.host.lowercase()}|${nas.share}|${nas.user}".toByteArray())
                 .take(8).joinToString("") { "%02x".format(it) }
+
+        private fun together(all: List<Archive>, states: List<LibraryState>): LibraryState =
+            merged(all.mapIndexed { i, a -> Source(a.nas.name, a.nas.kind, a.nas.host, a.nas.user, states[i].connection, states[i].scan) }, states)
+
+        /** What several sources look like as one. */
+        fun merged(sources: List<Source>, states: List<LibraryState>): LibraryState {
+            if (states.isEmpty()) return LibraryState()
+            if (states.size == 1) return states[0].copy(sources = sources)
+            val scans = states.mapNotNull { it.scan }
+            return LibraryState(
+                // a stable sort: within a month they stay in the order of their source
+                films = states.flatMap { it.films }.sortedByDescending { (it.year ?: 0) * 100 + it.month },
+                sections = states.flatMap { it.sections },
+                // there is something to see while one of them answers
+                connection = CONNECTIONS.firstNotNullOfOrNull { kind -> states.firstOrNull { kind(it.connection) } }?.connection ?: Connection.Unknown,
+                scan = if (scans.isEmpty()) null else scans.sumOf { it.first } to scans.sumOf { it.second },
+                known = states.any { it.known },
+                signedIn = true,
+                edition = states.sumOf { it.edition },
+                sources = sources,
+            )
+        }
+
+        private val CONNECTIONS = listOf<(Connection) -> Boolean>(
+            { it == Connection.Online }, { it == Connection.Waking }, { it == Connection.Connecting }, { it is Connection.Offline },
+        )
+
+        /** The sources as folders. */
+        fun sourcesPage(s: LibraryState): FolderPage {
+            val folders = s.sources.map { source ->
+                val root = "/" + source.name
+                val films = s.films.filter { it.path == root || it.path.startsWith("$root/") }
+                val sections = s.sections.filter { it.path.startsWith("$root/") }
+                val parts = sections.ifEmpty { films }
+                fun sum(of: (Node) -> Int) = if (parts.isEmpty() || parts.any { it.total < 0 }) -1 else parts.sumOf(of)
+                Node(
+                    root, source.name, photos = sum(Node::photos), videos = sum(Node::videos),
+                    // a folder with nothing but pictures is a film itself
+                    hasFolders = films.none { it.path == root },
+                    frames = films.mapNotNull { it.frames.firstOrNull() }.take(Node.FRAMES),
+                )
+            }
+            return FolderPage(Node("", "", hasFolders = true), folders, emptyList())
+        }
+
+        /** The first of every list, then the second ones, and so on. */
+        fun <T> inTurn(lists: List<List<T>>): List<T> =
+            if (lists.size == 1) lists[0] else (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
     }
 }

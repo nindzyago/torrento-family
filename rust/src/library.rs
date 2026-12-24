@@ -575,6 +575,9 @@ impl Library {
         let names: Vec<String> = serde_json::from_str(names).map_err(|e| FsError::Bad(format!("names: {e}")))?;
         let mut st = lock(&self.state);
         self.load(&mut st);
+        if st.shown.scanned == 0 || !libraries_known(&st.tree) {
+            return Err(FsError::Bad("not read to the end yet".into()));
+        }
         let used = used_by_libraries(&st.tree);
         let by_path: HashSet<&str> = used.paths.iter().map(|p| fs::name(p)).collect();
         let needed = |n: &&String| {

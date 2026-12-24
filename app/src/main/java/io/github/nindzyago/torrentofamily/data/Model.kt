@@ -45,6 +45,8 @@ data class Node(
     val frames: List<MediaItem> = emptyList(),
     /** with these there are up to 7 photos and up to 7 videos, for looking at one kind alone */
     val more: List<MediaItem> = emptyList(),
+    /** 0 when it is not known; films only */
+    val month: Int = 0,
 ) {
     val total get() = if (photos < 0 || videos < 0) -1 else photos + videos
 
@@ -102,4 +104,25 @@ data class LibraryState(
     val signedIn: Boolean = false,
     /** another number means that something was hidden, brought back or deleted: what is open has to be read again */
     val edition: Int = 0,
+    val sources: List<Source> = emptyList(),
+) {
+    /** The source a file or a folder belongs to; null for the whole archive. */
+    fun source(path: String): Source? {
+        val name = path.removePrefix("/").substringBefore('/')
+        return if (name.isEmpty()) sources.singleOrNull() else sources.firstOrNull { it.name == name } ?: sources.singleOrNull()
+    }
+
+    /** The connection to where [path] is, which may be away while others are there. */
+    fun connection(path: String): Connection = source(path)?.connection ?: connection
+}
+
+/** A place the pictures come from. [name] is the first part of all its paths. */
+data class Source(
+    val name: String,
+    /** as in [Nas.kind] */
+    val kind: String,
+    val host: String,
+    val user: String,
+    val connection: Connection,
+    val scan: Pair<Int, Int>?,
 )

@@ -228,6 +228,7 @@ internal object CoreJson {
         var title = ""
         var subtitle: String? = null
         var year = 0
+        var month = 0
         var photos = -1
         var videos = -1
         var library = false
@@ -240,6 +241,7 @@ internal object CoreJson {
             "n" -> title = p.string()
             "d" -> subtitle = p.text()
             "y" -> year = p.int()
+            "mo" -> month = p.int()
             "ph" -> photos = p.int(-1)
             "vi" -> videos = p.int(-1)
             "lib" -> library = p.bool()
@@ -248,7 +250,7 @@ internal object CoreJson {
             "o" -> more = items(p)
             else -> p.skip()
         }
-        return Node(path, title.ifEmpty { path.substringAfterLast('/') }, subtitle?.ifEmpty { null }, year.takeIf { it > 0 }, photos, videos, library, folders, frames, more)
+        return Node(path, title.ifEmpty { path.substringAfterLast('/') }, subtitle?.ifEmpty { null }, year.takeIf { it > 0 }, photos, videos, library, folders, frames, more, month)
     }
 
     fun item(p: JsonPull): MediaItem {
