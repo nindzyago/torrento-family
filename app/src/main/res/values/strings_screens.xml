@@ -21,8 +21,8 @@
     <string name="note_no_share">The shared folder is not on the NAS</string>
     <string name="error_auth_title">The NAS did not accept the password</string>
     <string name="error_auth_hint">The password may have been changed. Enter it again: Settings, Sources.</string>
-    <string name="error_offline_hint">Check that the NAS is on and in the same network as the TV. The connection comes back by itself.</string>
-    <string name="error_denied_hint">This user may not read this folder. Access is given in the settings of the NAS.</string>
+    <string name="error_offline_hint">Check that the NAS or computer is on, awake and in the same network as the TV. The connection comes back by itself.</string>
+    <string name="error_denied_hint">This user may not read this folder. Access is given in the settings of the NAS or computer.</string>
     <string name="error_notfound_hint">It may have been moved or renamed.</string>
     <string name="enter_password">Enter the password</string>
     <string name="try_again">Try again</string>
@@ -79,29 +79,29 @@
 
     <!-- sign-in -->
     <string name="setup_title">Connect to the family archive</string>
-    <string name="setup_address">NAS address</string>
-    <string name="setup_address_hint">for example 192.168.1.10</string>
+    <string name="setup_address">Address</string>
+    <string name="setup_address_hint">NAS or computer, 192.168.1.10</string>
     <string name="setup_user">User</string>
-    <string name="setup_user_hint">the same as on the NAS</string>
+    <string name="setup_user_hint">as on the NAS or computer</string>
     <string name="setup_password">Password</string>
     <string name="setup_password_hint">press OK to type</string>
     <string name="setup_share">Shared folder</string>
-    <string name="setup_share_hint">a share or a folder in it: Public/Photos</string>
+    <string name="setup_share_hint">choose from a list after signing in</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
     <string name="connect">Connect</string>
     <string name="connecting">Connecting…</string>
     <string name="setup_found">Found in the network</string>
-    <string name="setup_waking">If the disk of the NAS is asleep, this takes up to 30 seconds.</string>
+    <string name="setup_waking">If the disk is asleep, this takes up to 30 seconds.</string>
     <string name="setup_read_only">The app only shows pictures. It deletes only what you hide and then decide to delete. The password stays on this box.</string>
     <string name="setup_missing">Fill in: %1$s</string>
-    <string name="setup_error_auth">Wrong user or password. Check them before the next try: after several mistakes the NAS may block this box for a while.</string>
-    <string name="setup_error_share">The NAS answers, but there is no shared folder “%1$s” on it.</string>
+    <string name="setup_error_auth">Wrong user or password. Check them before the next try: after several mistakes a NAS may block this box for a while. A Mac also needs “Windows File Sharing” turned on.</string>
+    <string name="setup_error_share">There is no folder “%1$s” there.</string>
     <string name="setup_error_denied">The login is right, but this user may not read the folder “%1$s”.</string>
-    <string name="setup_error_offline">Nobody answers at %1$s. Check the address and that the NAS is on.</string>
-    <string name="setup_error_timeout">The NAS is thinking for too long. Its disk may have been asleep: try again.</string>
+    <string name="setup_error_offline">Nobody answers at %1$s. Check the address, that the NAS or computer is on, and that it shares files.</string>
+    <string name="setup_error_timeout">The answer takes too long. The disk may have been asleep: try again.</string>
     <string name="setup_error_again">It did not work, try again.</string>
-    <string name="setup_error_other">It did not work (%1$s). Check that SMB is on in the settings of the NAS.</string>
+    <string name="setup_error_other">It did not work (%1$s). Check that file sharing over SMB is on there.</string>
 
     <!-- settings -->
     <string name="on">On</string>
@@ -221,7 +221,7 @@
     <string name="settings_sources">Sources</string>
     <string name="add_title">One more source</string>
     <string name="add_hint">Trips from all sources are shown together.</string>
-    <string name="add_nas">NAS or network folder</string>
+    <string name="add_nas">NAS or folder on a computer</string>
     <string name="add_folder">Folder on the box or on a USB stick</string>
     <string name="source_remove">Disconnect</string>
     <string name="source_remove_sure">Press again to disconnect</string>
@@ -237,4 +237,24 @@
     <string name="note_permission">No access to the photos on the box</string>
     <string name="error_unplugged_hint">Plug the stick in again. The pictures come back by themselves.</string>
     <string name="setup_error_library">This is a part of a Final Cut library. Choose the folder the library is in.</string>
+
+    <!-- folders of a computer -->
+    <string name="setup_no_shares">The login is right, but no shared folders can be seen. Share a folder with this user, or type its name.</string>
+    <string name="help_open">Folder on a Mac or PC</string>
+    <string name="help_title">How to show a folder of a computer</string>
+    <string name="help_mac">Mac</string>
+    <string-array name="help_mac_steps">
+        <item>Open System Settings → General → Sharing and turn on File Sharing.</item>
+        <item>Press ⓘ next to it and add the folder with your photos to Shared Folders.</item>
+        <item>Open Options… there and tick your account under Windows File Sharing. Without it the Mac does not accept the password.</item>
+        <item>Here enter the name and password you sign in to the Mac with.</item>
+    </string-array>
+    <string name="help_windows">Windows</string>
+    <string-array name="help_windows_steps">
+        <item>Right-click the folder: Properties → Sharing → Share…</item>
+        <item>Choose yourself and press Share.</item>
+        <item>Here enter your Windows name and password. With a Microsoft account these are its email and password. A PIN does not work.</item>
+    </string-array>
+    <string name="help_both">The computer has to be on, awake and in the same network as the TV. If the folder is open to guests, enter the name guest and any password.</string>
+    <string name="help_done">Got it</string>
 </resources>

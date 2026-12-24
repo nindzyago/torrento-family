@@ -34,12 +34,12 @@ import java.security.MessageDigest
  * which one it belongs to. Lives as long as the app: a screen that goes away does not stop the walk over the NAS.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class Library(context: Context, private val settings: Settings, private val hidden: Hidden, private val scope: CoroutineScope) {
+class Library(private val context: Context, private val settings: Settings, private val hidden: Hidden, private val scope: CoroutineScope) {
     private val accounts = Accounts(context)
     private val cores = File(context.noBackupFilesDir, "nas")
     private val small = File(context.noBackupFilesDir, "small")
 
-    private val archives = MutableStateFlow(accounts.names().map(::saved))
+    private val archives = MutableStateFlow(accounts.names().map { saved(it) })
 
     val state: StateFlow<LibraryState> = archives
         .flatMapLatest { all -> if (all.isEmpty()) flow { emit(LibraryState()) } else combine(all.map { it.state }) { together(all, it.asList()) } }
@@ -53,7 +53,8 @@ class Library(context: Context, private val settings: Settings, private val hidd
 
     private var watching = false
 
-    private fun saved(nas: Nas) = Archive(nas, scope, { forCore(nas) }) { accounts.load(nas.name)?.let(::openCore) }
+    private fun saved(nas: Nas, made: Core? = null) =
+        Archive(nas, scope, { forCore(nas) }, { findNas(context, it) }, { accounts.moved(it.name, it.host) }, made) { accounts.load(nas.name)?.let(::openCore) }
 
     /** The source a file or a folder belongs to. */
     private fun archiveOf(path: String): Archive? {
@@ -87,6 +88,9 @@ class Library(context: Context, private val settings: Settings, private val hidd
         val all = archives.value
         all.filterNot { (it.state.value.connection as? Connection.Offline)?.code == "auth" }.ifEmpty { all }.forEach { it.retry() }
     }
+
+    /** Signs in to the server of [nas] to look at its folders; nothing is saved. Close it afterwards. */
+    fun look(nas: Nas): NetFolders = NetFolders(Core.open(nas.look(), "", cores))
 
     /**
      * Checks a source and, when it is good, saves it and starts reading. [instead]: the name of the source it replaces, null
@@ -122,7 +126,7 @@ class Library(context: Context, private val settings: Settings, private val hidd
                     made?.let(::discard)
                     throw e
                 }
-                val new = Archive(nas.copy(password = ""), scope, { forCore(nas) }, made) { accounts.load(nas.name)?.let(::openCore) }
+                val new = saved(nas.copy(password = ""), made)
                 val old = archives.value.firstOrNull { it.nas.name == instead }
                 archives.value = if (old == null) archives.value + new else archives.value.map { if (it === old) new else it }
                 old?.close()?.let { if (it.dir == made?.dir) close(it) else discard(it) }
@@ -442,7 +446,7 @@ class Library(context: Context, private val settings: Settings, private val hidd
     internal companion object {
         /** Every NAS has its own folder: another login must not show the pictures of this one. */
         fun id(nas: Nas): String =
-            MessageDigest.getInstance("SHA-1").digest("${nas.kind}|${nas.host.lowercase()}|${nas.share}|${nas.user}".toByteArray())
+            MessageDigest.getInstance("SHA-1").digest("${nas.kind}|${nas.server?.let { "@$it" } ?: nas.host.lowercase()}|${nas.share}|${nas.user}".toByteArray())
                 .take(8).joinToString("") { "%02x".format(it) }
 
         private fun together(all: List<Archive>, states: List<LibraryState>): LibraryState =
@@ -493,4 +497,18 @@ class Library(context: Context, private val settings: Settings, private val hidd
         fun <T> inTurn(lists: List<List<T>>): List<T> =
             if (lists.size == 1) lists[0] else (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
     }
+}
+
+/** A folder of a file server: [path] is spelled as the server spells it. */
+class NetFolder(val path: String, val name: String)
+
+/** The folders of a file server, for somebody who chooses one. */
+class NetFolders internal constructor(private val core: Core) : AutoCloseable {
+    /** The folders in [path]; the shares when it is empty, and none of them when the server keeps them to itself. Throws [NasException]. */
+    suspend fun inside(path: String): List<NetFolder> = withContext(Dispatchers.IO) {
+        val all = JSONArray(core.call { FamilyCore.folders(it, path) })
+        List(all.length()) { i -> all.getJSONArray(i).let { NetFolder(path + "/" + it.getString(0), it.getString(1)) } }
+    }
+
+    override fun close() = core.close()
 }

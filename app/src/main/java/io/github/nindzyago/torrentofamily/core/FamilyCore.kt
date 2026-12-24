@@ -20,6 +20,7 @@ object FamilyCore {
      * {"kind":"smb","host":"…","port":445,"user":"…","password":"…","share":"Media","cache":"/data/…","cacheMb":200}
      * or {"kind":"folder","dir":"/storage/…/Photos","share":"Photos","cache":…} for a folder of the box, "dir" for one posing
      * as the NAS, or {"kind":"pictures","cache":…,"cacheMb":200} for nothing but the cache of small pictures.
+     * With "server", the name the server gives itself, another address does not make it another server.
      * With "as":"Photos 2" the paths begin with that name, and "share" may be a folder in a share; with "pictures":false
      * there is no cache of small pictures.
      */
@@ -28,6 +29,12 @@ object FamilyCore {
 
     /** Connects and signs in; returns the names of the shares as a JSON array (empty when the server does not tell). */
     @JvmStatic external fun check(handle: Long): String
+
+    /** The folders in [path] of the file server, or its shares when it is empty, to choose from: a JSON array of [name, how it is shown]. */
+    @JvmStatic external fun folders(handle: Long, path: String): String
+
+    /** The file server has another address now; what works stays connected. */
+    @JvmStatic external fun moved(handle: Long, host: String, port: Int)
 
     /**
      * Choices of the user, JSON: {"cinema":{"/Media/X":true},"covers":{"/Media/X/Trip":"/Media/X/Trip/a.jpg"},"hidden":["/Media/X/b.jpg"]}.

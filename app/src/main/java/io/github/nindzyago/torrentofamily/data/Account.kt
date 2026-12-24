@@ -28,6 +28,8 @@ data class Nas(
     val password: String,
     /** the name it is shown under when that is not simply [share] */
     val shown: String? = null,
+    /** what the server calls itself in the home network: by that name it is found again when its address changes */
+    val server: String? = null,
 ) {
     /** The first part of all paths of this source; no two sources have the same. */
     val name: String get() = shown ?: share.trim('/')
@@ -44,13 +46,23 @@ data class Nas(
         if (shown != null) json.put("as", shown)
         if (kind != "smb") return json.put("dir", host).toString()
         val (name, port) = splitHost(host)
+        if (server != null) json.put("server", server)
         return json.put("host", name).put("port", port).put("user", user).put("password", password).toString()
+    }
+
+    /** For a look at the folders of the server, to choose one: nothing is kept on the box. */
+    internal fun look(): String {
+        val (name, port) = splitHost(host)
+        return JSONObject().put("kind", kind).put("host", name).put("port", port).put("user", user).put("password", password)
+            .put("share", "").put("pictures", false).toString()
     }
 
     /** One of them shows files of the other: a file must have one path only. */
     internal fun overlaps(other: Nas): Boolean {
+        // a computer has one address by cable and another one by Wi-Fi
+        val same = server != null && server == other.server
         fun place(n: Nas) = if (n.kind == "smb") {
-            splitHost(n.host).let { (host, port) -> "$host:$port/" } + n.share.trim('/') + "/"
+            (if (same) "" else splitHost(n.host).let { (host, port) -> "$host:$port/" }) + n.share.trim('/') + "/"
         } else n.host.trimEnd('/') + "/"
         if ((kind == "smb") != (other.kind == "smb")) return false
         val (a, b) = place(this).lowercase() to place(other).lowercase()
@@ -65,7 +77,8 @@ data class Nas(
         if (old != null && old.kind == kind && old.share == share) return copy(shown = old.shown)
         val plain = share.trim('/')
         if (others.isEmpty() && '/' !in plain) return copy(share = plain, shown = null)
-        val base = plain.substringAfterLast('/')
+        // characters that a server puts in place of `/` and `?` belong to no alphabet
+        val base = plain.substringAfterLast('/').map { if (it in '\uE000'..'\uF8FF') '-' else it }.joinToString("").trim('-', ' ').ifEmpty { "NAS" }
         val taken = others.flatMapTo(HashSet()) { listOf(it.name.lowercase(), it.name.substringBefore('/').lowercase()) }
         val free = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { it.lowercase() !in taken }
         return if (kind == "folder") copy(share = free, shown = null) else copy(share = plain, shown = free)
@@ -125,6 +138,10 @@ class Accounts(context: Context) {
         write(if (old.any { it.nas.name == instead }) old.mapNotNull { if (it.nas.name == instead) new else it } else others + listOfNotNull(new))
     }
 
+    /** The source [name] is at another address now. */
+    @Synchronized
+    fun moved(name: String, host: String) = write(saved().map { if (it.nas.name == name) it.copy(nas = it.nas.copy(host = host)) else it })
+
     @Synchronized
     fun remove(name: String) = write(saved().filter { it.nas.name != name })
 
@@ -176,7 +193,7 @@ class Accounts(context: Context) {
 
     internal companion object {
         fun encode(all: List<Saved>): String = JSONArray(all.map { (nas, secret) ->
-            JSONObject().put("kind", nas.kind).put("host", nas.host).put("share", nas.share).put("user", nas.user).put("shown", nas.shown).put("secret", secret)
+            JSONObject().put("kind", nas.kind).put("host", nas.host).put("share", nas.share).put("user", nas.user).put("shown", nas.shown).put("server", nas.server).put("secret", secret)
         }).toString()
 
         fun decode(text: String): List<Saved> = runCatching {
@@ -184,7 +201,7 @@ class Accounts(context: Context) {
             List(all.length()) { i ->
                 val o = all.getJSONObject(i)
                 fun text(key: String) = o.optString(key)
-                Saved(Nas(text("kind"), text("host"), text("share"), text("user"), "", text("shown").ifEmpty { null }), text("secret"))
+                Saved(Nas(text("kind"), text("host"), text("share"), text("user"), "", text("shown").ifEmpty { null }, text("server").ifEmpty { null }), text("secret"))
             }
         }.getOrDefault(emptyList())
     }

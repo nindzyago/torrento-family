@@ -2,6 +2,15 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.7.0
+
+- **A folder of a Mac or a Windows computer.** After signing in, the shared folder is chosen from a list: no need to type
+  its name with a remote.
+- The sign-in screen explains what to turn on in a Mac and in Windows to see a folder from the TV.
+- When the router gives the NAS or computer another address, the app finds it in the network by itself. It works for
+  sources that were found in the network when they were connected.
+- Of a Photos library of a Mac only the originals are shown, without its working copies. Nothing can be deleted from it.
+
 ## 0.6.0
 
 - **Several sources.** One more NAS can be connected, a folder inside a shared folder, a folder on the box or on a USB

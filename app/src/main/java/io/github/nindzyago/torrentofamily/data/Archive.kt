@@ -33,14 +33,20 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Until the first answer of the NAS (and after a refusal) nothing else may knock on it either, see [net].
  *
  * [choices] gives the text for FamilyCore.configure as it should be now, [make] opens the core from the saved login.
+ * [find] looks for a server by its name in the home network and gives its address; [moved] remembers a new one.
  */
 internal class Archive(
-    val nas: Nas,
+    nas: Nas,
     private val scope: CoroutineScope,
     private val choices: () -> String,
+    private val find: suspend (String) -> String?,
+    private val moved: (Nas) -> Unit,
     made: Core? = null,
     private val make: () -> Core?,
 ) {
+    /** Its address may change, see [follow]. */
+    @Volatile var nas: Nas = nas
+        private set
     val root = "/" + nas.name
 
     private val _state = MutableStateFlow(LibraryState(signedIn = true, connection = if (made == null) Connection.Unknown else Connection.Online))
@@ -239,18 +245,28 @@ internal class Archive(
         var broken = 0
         var walkAt = now()
         var good = checked
+        // once in a row: it may have several addresses, and none of them may answer
+        var followed = false
         while (true) {
             if (!good && denied) {
                 connection(core, Connection.Offline("auth"))
                 return
             }
             if (!good && !check(core, again = tries > 0)) {
+                // also after a refused password: that may have been another computer, which has got this address
+                if (!followed && follow(core)) {
+                    followed = true
+                    denied = false
+                    continue
+                }
+                followed = false
                 if (refused(_state.value.connection)) return
                 delay(RETRY_MS[tries.coerceAtMost(RETRY_MS.lastIndex)])
                 tries++
                 continue
             }
             tries = 0
+            followed = false
             while (trouble.tryReceive().isSuccess) Unit
             if (now() >= walkAt) {
                 broken = if (!due(core)) {
@@ -297,6 +313,22 @@ internal class Archive(
         }
         connection(core, result)
         result == Connection.Online
+    }
+
+    /** Looks where the server is now; true when it is somewhere else and the core knows it. */
+    private suspend fun follow(core: Core): Boolean {
+        val name = nas.server ?: return false
+        val host = find(name) ?: return false
+        if (host.equals(nas.host.trim(), ignoreCase = true)) return false
+        val there = nas.copy(host = host)
+        withContext(Dispatchers.IO) {
+            val (address, port) = Nas.splitHost(host)
+            core.call { FamilyCore.moved(it, address, port) }
+            // disconnected meanwhile: it must not come back
+            if (!closed) moved(there)
+        }
+        nas = there
+        return true
     }
 
     private fun connection(core: Core, value: Connection) {

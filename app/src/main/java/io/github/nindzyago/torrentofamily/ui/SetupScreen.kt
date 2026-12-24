@@ -1,10 +1,6 @@
 package io.github.nindzyago.torrentofamily.ui
 
 import android.content.Context
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +41,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -59,7 +58,11 @@ import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.core.NasException
 import io.github.nindzyago.torrentofamily.data.Accounts
+import io.github.nindzyago.torrentofamily.data.FoundNas
 import io.github.nindzyago.torrentofamily.data.Nas
+import io.github.nindzyago.torrentofamily.data.NasSearch
+import io.github.nindzyago.torrentofamily.data.NetFolder
+import io.github.nindzyago.torrentofamily.data.NetFolders
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 import io.github.nindzyago.torrentofamily.ui.viewer.remoteKey
 import kotlinx.coroutines.Dispatchers
@@ -67,9 +70,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.Inet4Address
-
-private const val DEFAULT_SHARE = "Media"
 
 private enum class Field(val label: Int, val hint: Int, val keyboard: KeyboardType) {
     Address(R.string.setup_address, R.string.setup_address_hint, KeyboardType.Uri),
@@ -89,12 +89,19 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
 
-    var values by remember { mutableStateOf(mapOf(Field.Share to DEFAULT_SHARE)) }
+    var values by remember { mutableStateOf(emptyMap<Field, String>()) }
     var editing by remember { mutableStateOf<Field?>(null) }
     var visible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf<Job?>(null) }
     var slow by remember { mutableStateOf(false) }
+    /** signed in, and choosing a folder there */
+    var choosing by remember { mutableStateOf<Choosing?>(null) }
+    var help by remember { mutableStateOf(false) }
+    /** back from one of these two the focus is on the buttons again */
+    var seen by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf<Nas?>(null) }
+    val found = rememberFound()
     val busy = checking != null
     val focus = remember { Field.entries.associateWith { FocusRequester() } }
     val connect = remember { FocusRequester() }
@@ -103,15 +110,15 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
 
     // a login that stopped working: everything but the password is still right
     LaunchedEffect(Unit) {
-        val saved = if (source == null) null else withContext(Dispatchers.IO) { Accounts(context.applicationContext).names().firstOrNull { it.name == source } }
-        if (saved != null && saved.kind == "smb" && value(Field.Address).isEmpty()) {
-            values = mapOf(Field.Address to saved.host, Field.User to saved.user, Field.Share to saved.share)
+        val old = if (source == null) null else withContext(Dispatchers.IO) { Accounts(context.applicationContext).names().firstOrNull { it.name == source } }
+        if (old != null && old.kind == "smb" && value(Field.Address).isEmpty()) {
+            saved = old
+            values = mapOf(Field.Address to old.host, Field.User to old.user, Field.Share to old.share)
             // after FocusAtStart
             delay(100)
             runCatching { focus.getValue(Field.Password).requestFocus() }
         }
     }
-    FocusAtStart(focus.getValue(Field.Address))
     LaunchedEffect(editing) {
         if (editing == null) return@LaunchedEffect
         delay(50)
@@ -134,7 +141,8 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
 
     /** The key in the corner of the system keyboard: on to the next empty field, then to the button. */
     fun next(f: Field) {
-        val empty = Field.entries.drop(f.ordinal + 1).firstOrNull { value(it).isEmpty() }
+        // the folder is chosen from a list, unless somebody wants to type it
+        val empty = Field.entries.drop(f.ordinal + 1).firstOrNull { it != Field.Share && value(it).isEmpty() }
         if (empty != null) editing = empty else finish(connect)
     }
 
@@ -153,12 +161,32 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
             finish(focus.getValue(missing))
             return
         }
-        val folder = value(Field.Share).trim().trim('/', '\\').ifEmpty { DEFAULT_SHARE }
+        val folder = value(Field.Share).trim().trim('/', '\\')
+        // by this name it is found again when the router gives it another address
+        val server = found.firstOrNull { it.address == address }?.name ?: saved?.takeIf { it.host == address }?.server
+        val login = Nas("smb", address, folder, value(Field.User).trim(), value(Field.Password), server = server)
         error = null
         checking = scope.launch {
             try {
-                library.connect(Nas("smb", address, folder, value(Field.User).trim(), value(Field.Password)), instead = source)
-                onDone()
+                if (folder.isEmpty()) {
+                    val server = library.look(login)
+                    val shares = try {
+                        server.inside("")
+                    } catch (e: Throwable) {
+                        server.close()
+                        throw e
+                    }
+                    if (shares.isEmpty()) {
+                        server.close()
+                        error = context.getString(R.string.setup_no_shares)
+                        runCatching { focus.getValue(Field.Share).requestFocus() }
+                    } else {
+                        choosing = Choosing(login, server, shares)
+                    }
+                } else {
+                    library.connect(login, instead = source)
+                    onDone()
+                }
             } catch (e: NasException) {
                 error = context.setupError(e.code, address, folder)
                 // OK pressed twice more with the same password, and the NAS would lock the box out
@@ -168,6 +196,18 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
             }
         }
     }
+
+    val at = choosing
+    if (at != null) {
+        NetFolderScreen(at, source, onDone) { choosing = null }
+        return
+    }
+    if (help) {
+        ComputerHelp { help = false }
+        return
+    }
+    FocusAtStart(if (seen) connect else focus.getValue(Field.Address))
+    LaunchedEffect(Unit) { seen = true }
 
     val shift = editing?.let { -it.ordinal * FIELD_STEP } ?: 0
     Box(
@@ -216,7 +256,10 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
             Spacer(Modifier.height(18.dp))
             val idle = stringResource(R.string.connect)
             val working = stringResource(R.string.connecting)
-            TvButton(if (busy) working else idle, { check() }, Modifier.focusRequester(connect), primary = true, large = true, sizedFor = listOf(idle, working))
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap), verticalAlignment = Alignment.CenterVertically) {
+                TvButton(if (busy) working else idle, { check() }, Modifier.focusRequester(connect), primary = true, large = true, sizedFor = listOf(idle, working))
+                TvButton(stringResource(R.string.help_open), { if (!busy) help = true }, large = true)
+            }
             Spacer(Modifier.height(14.dp))
             val note = error
             when {
@@ -225,7 +268,6 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
                 else -> Text(stringResource(R.string.setup_read_only), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
             }
         }
-        val found = rememberFound()
         // nobody types an address that has been found
         LaunchedEffect(found.size) {
             if (found.size == 1 && editing == null && value(Field.Address).isEmpty()) values = values + (Field.Address to found[0].address)
@@ -237,6 +279,103 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
         }
         // no NAS at all: pictures may be on a stick
         if (editing == null && source == null) TvButton(stringResource(R.string.add_folder), onFolder, Modifier.offset(616.dp, 474.dp), icon = Icon.Folder)
+    }
+}
+
+private class Choosing(val login: Nas, val server: NetFolders, val shares: List<NetFolder>)
+
+/** The shares of a server and the folders in them: OK goes into a folder, the button on top takes it. */
+@Composable
+private fun NetFolderScreen(at: Choosing, source: String?, onDone: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val library = LocalServices.current.library
+    val scope = rememberCoroutineScope()
+    var trail by remember { mutableStateOf(emptyList<NetFolder>()) }
+    val known = remember { mutableStateMapOf("" to at.shares) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val here = trail.lastOrNull()
+    DisposableEffect(at) { onDispose { at.server.close() } }
+    LaunchedEffect(here) {
+        val path = here?.path ?: return@LaunchedEffect
+        if (path in known) return@LaunchedEffect
+        try {
+            known[path] = at.server.inside(path)
+        } catch (e: NasException) {
+            error = context.setupError(e.code, at.login.host, here.name)
+            trail = trail.dropLast(1)
+        }
+    }
+
+    fun take(folder: NetFolder) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                library.connect(at.login.copy(share = folder.path.trim('/')), instead = source)
+                onDone()
+            } catch (e: NasException) {
+                error = context.setupError(e.code, at.login.host, folder.name)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Palette.Bg).onBack {
+            error = null
+            if (trail.isEmpty()) onBack() else trail = trail.dropLast(1)
+        }.padding(horizontal = ScreenGutter).padding(top = 28.dp),
+    ) {
+        Text(stringResource(R.string.pick_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Spacer(Modifier.height(6.dp))
+        val path = (listOf(at.login.server ?: at.login.host) + trail.map { it.name }).joinToString(" / ")
+        Text(
+            error ?: path, fontSize = 16.sp, color = if (error == null) Palette.Muted else Palette.Warn, lineHeight = 22.sp,
+            maxLines = if (error == null) 1 else 2, overflow = if (error == null) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(18.dp))
+        val folders = known[here?.path.orEmpty()]
+        key(here?.path) {
+            FolderRows(
+                take = here?.name, busy, folders?.map { it.name }, icon = Icon.Folder,
+                onTake = { here?.let(::take) },
+                onOpen = { i ->
+                    error = null
+                    if (!busy) folders?.getOrNull(i)?.let { trail = trail + it }
+                },
+            )
+        }
+    }
+}
+
+/** What has to be switched on in a Mac or in Windows before a folder of it can be seen from the TV. */
+@Composable
+private fun ComputerHelp(onBack: () -> Unit) {
+    val start = remember { FocusRequester() }
+    FocusAtStart(start)
+    Column(Modifier.fillMaxSize().background(Palette.Bg).onBack(onBack).padding(horizontal = ScreenGutter).padding(top = 28.dp)) {
+        Text(stringResource(R.string.help_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+            listOf(R.string.help_mac to R.array.help_mac_steps, R.string.help_windows to R.array.help_windows_steps).forEach { (title, steps) ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(title), fontSize = Type.Title, fontWeight = FontWeight.Bold, color = Palette.Text)
+                    stringArrayResource(steps).forEachIndexed { i, step ->
+                        Row {
+                            Text("${i + 1}", Modifier.width(22.dp), fontSize = 16.sp, color = Palette.Accent, lineHeight = 22.sp)
+                            Text(step, fontSize = 16.sp, color = Palette.Text, lineHeight = 22.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(stringResource(R.string.help_both), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+        Spacer(Modifier.height(16.dp))
+        TvButton(stringResource(R.string.help_done), onBack, Modifier.focusRequester(start), primary = true, large = true)
     }
 }
 
@@ -366,8 +505,6 @@ private fun FoundList(found: List<FoundNas>, modifier: Modifier, onPick: (FoundN
     }
 }
 
-private class FoundNas(val name: String, val address: String)
-
 /** File servers that announce themselves in the home network, while the screen is open. */
 @Composable
 private fun rememberFound(): List<FoundNas> {
@@ -379,60 +516,4 @@ private fun rememberFound(): List<FoundNas> {
         onDispose { search.stop() }
     }
     return found
-}
-
-/** Bonjour search for SMB servers. The system resolves one name at a time, so the others wait in [queue]. Main thread only. */
-private class NasSearch(context: Context, private val onFound: (FoundNas) -> Unit) {
-    private val nsd = context.getSystemService(NsdManager::class.java)
-    private val main = Handler(Looper.getMainLooper())
-    private val queue = ArrayDeque<NsdServiceInfo>()
-    private var resolving = false
-    private var stopped = false
-
-    private val listener = object : NsdManager.DiscoveryListener {
-        override fun onServiceFound(info: NsdServiceInfo) {
-            main.post {
-                queue += info
-                resolveNext()
-            }
-        }
-        override fun onServiceLost(info: NsdServiceInfo) = Unit
-        override fun onDiscoveryStarted(type: String) = Unit
-        override fun onDiscoveryStopped(type: String) = Unit
-        override fun onStartDiscoveryFailed(type: String, code: Int) = Unit
-        override fun onStopDiscoveryFailed(type: String, code: Int) = Unit
-    }
-
-    /** Without the search the address can still be typed, so its failures are not worth a word. */
-    fun start() {
-        runCatching { nsd?.discoverServices("_smb._tcp", NsdManager.PROTOCOL_DNS_SD, listener) }
-    }
-
-    fun stop() {
-        stopped = true
-        runCatching { nsd?.stopServiceDiscovery(listener) }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun resolveNext() {
-        if (resolving || stopped) return
-        val info = queue.removeFirstOrNull() ?: return
-        resolving = true
-        val answer = object : NsdManager.ResolveListener {
-            override fun onResolveFailed(info: NsdServiceInfo, code: Int) = done(null)
-            override fun onServiceResolved(info: NsdServiceInfo) {
-                val address = (info.host as? Inet4Address)?.hostAddress
-                done(address?.let { FoundNas(info.serviceName, if (info.port in setOf(0, Nas.SMB_PORT)) it else "$it:${info.port}") })
-            }
-        }
-        if (runCatching { nsd?.resolveService(info, answer) }.isFailure) done(null)
-    }
-
-    private fun done(box: FoundNas?) {
-        main.post {
-            resolving = false
-            if (box != null && !stopped) onFound(box)
-            resolveNext()
-        }
-    }
 }

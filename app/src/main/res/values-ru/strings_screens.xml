@@ -21,8 +21,8 @@
     <string name="note_no_share">Общей папки на NAS нет</string>
     <string name="error_auth_title">NAS не принял пароль</string>
     <string name="error_auth_hint">Возможно, пароль сменили. Введи его заново: Настройки, Источники.</string>
-    <string name="error_offline_hint">Проверь, что NAS включён и что он в той же сети, что и телевизор. Связь восстановится сама.</string>
-    <string name="error_denied_hint">У этого пользователя нет прав на папку. Доступ открывают в настройках NAS.</string>
+    <string name="error_offline_hint">Проверь, что NAS или компьютер включён, не спит и что он в той же сети, что и телевизор. Связь восстановится сама.</string>
+    <string name="error_denied_hint">У этого пользователя нет прав на папку. Доступ открывают в настройках NAS или компьютера.</string>
     <string name="error_notfound_hint">Возможно, её перенесли или переименовали.</string>
     <string name="enter_password">Ввести пароль</string>
     <string name="try_again">Ещё раз</string>
@@ -83,29 +83,29 @@
 
     <!-- sign-in -->
     <string name="setup_title">Подключение к семейному архиву</string>
-    <string name="setup_address">Адрес NAS</string>
-    <string name="setup_address_hint">например 192.168.1.10</string>
+    <string name="setup_address">Адрес</string>
+    <string name="setup_address_hint">NAS или компьютер, 192.168.1.10</string>
     <string name="setup_user">Пользователь</string>
-    <string name="setup_user_hint">такой же, как на NAS</string>
+    <string name="setup_user_hint">как на NAS или компьютере</string>
     <string name="setup_password">Пароль</string>
     <string name="setup_password_hint">нажми OK, чтобы ввести</string>
     <string name="setup_share">Общая папка</string>
-    <string name="setup_share_hint">или папка в ней: Public/Фото</string>
+    <string name="setup_share_hint">выберешь из списка после входа</string>
     <string name="show">Показать</string>
     <string name="hide">Скрыть</string>
     <string name="connect">Подключиться</string>
     <string name="connecting">Подключаюсь…</string>
     <string name="setup_found">Нашлось в сети</string>
-    <string name="setup_waking">Если диск NAS спит, это займёт до 30 секунд.</string>
+    <string name="setup_waking">Если диск спит, это займёт до 30 секунд.</string>
     <string name="setup_read_only">Приложение только показывает. Удаляет оно лишь то, что ты сам скроешь и решишь удалить. Пароль остаётся на этой приставке.</string>
     <string name="setup_missing">Заполни поле «%1$s»</string>
-    <string name="setup_error_auth">Неверный пользователь или пароль. Проверь их перед новой попыткой: после нескольких ошибок NAS может на время заблокировать приставку.</string>
-    <string name="setup_error_share">NAS отвечает, но общей папки «%1$s» на нём нет.</string>
+    <string name="setup_error_auth">Неверный пользователь или пароль. Проверь их перед новой попыткой: после нескольких ошибок NAS может на время заблокировать приставку. На Mac ещё нужно включить «Общий доступ Windows».</string>
+    <string name="setup_error_share">Папки «%1$s» там нет.</string>
     <string name="setup_error_denied">Вход верный, но у этого пользователя нет прав на папку «%1$s».</string>
-    <string name="setup_error_offline">По адресу %1$s никто не отвечает. Проверь адрес и включён ли NAS.</string>
-    <string name="setup_error_timeout">NAS отвечает слишком долго. Возможно, диск спал: попробуй ещё раз.</string>
+    <string name="setup_error_offline">По адресу %1$s никто не отвечает. Проверь адрес, включён ли NAS или компьютер и открыт ли на нём общий доступ.</string>
+    <string name="setup_error_timeout">Ответ идёт слишком долго. Возможно, диск спал: попробуй ещё раз.</string>
     <string name="setup_error_again">Не получилось, попробуй ещё раз.</string>
-    <string name="setup_error_other">Не получилось (%1$s). Проверь, что на NAS включён SMB.</string>
+    <string name="setup_error_other">Не получилось (%1$s). Проверь, что там включён общий доступ к файлам по SMB.</string>
 
     <!-- settings -->
     <string name="on">Вкл</string>
@@ -227,7 +227,7 @@
     <string name="settings_sources">Источники</string>
     <string name="add_title">Ещё один источник</string>
     <string name="add_hint">Поездки из всех источников показываются вместе.</string>
-    <string name="add_nas">NAS или сетевая папка</string>
+    <string name="add_nas">NAS или папка на компьютере</string>
     <string name="add_folder">Папка на приставке или флешке</string>
     <string name="source_remove">Отключить</string>
     <string name="source_remove_sure">Нажми ещё раз, чтобы отключить</string>
@@ -243,4 +243,24 @@
     <string name="note_permission">Нет доступа к фото на приставке</string>
     <string name="error_unplugged_hint">Вставь флешку обратно. Картинки вернутся сами.</string>
     <string name="setup_error_library">Это часть библиотеки Final Cut. Выбери папку, в которой лежит сама библиотека.</string>
+
+    <!-- folders of a computer -->
+    <string name="setup_no_shares">Вход верный, но общих папок не видно. Открой папку для этого пользователя или впиши её имя сам.</string>
+    <string name="help_open">Папка на Mac или ПК</string>
+    <string name="help_title">Как показать папку с компьютера</string>
+    <string name="help_mac">Mac</string>
+    <string-array name="help_mac_steps">
+        <item>Открой «Системные настройки → Основные → Общий доступ» и включи «Общий доступ к файлам».</item>
+        <item>Нажми ⓘ рядом и добавь папку с фото в список «Общие папки».</item>
+        <item>Там же открой «Параметры…» и в списке «Общий доступ Windows» отметь себя. Без этого Mac не примет пароль.</item>
+        <item>Здесь введи имя и пароль, с которыми входишь в Mac.</item>
+    </string-array>
+    <string name="help_windows">Windows</string>
+    <string-array name="help_windows_steps">
+        <item>Нажми на папку правой кнопкой: «Свойства → Доступ → Общий доступ…».</item>
+        <item>Выбери себя и нажми «Поделиться».</item>
+        <item>Здесь введи имя и пароль от Windows. Если вход через Microsoft, это почта и её пароль. ПИН-код не подойдёт.</item>
+    </string-array>
+    <string name="help_both">Компьютер должен быть включён, не спать и быть в той же сети, что и телевизор. Если папка открыта гостям, введи имя guest и любой пароль.</string>
+    <string name="help_done">Понятно</string>
 </resources>

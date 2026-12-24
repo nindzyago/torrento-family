@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,21 +173,29 @@ internal fun PickFolderScreen(onDone: () -> Unit, onCancel: () -> Unit) {
                     delay(2_000)
                 }
             }
-            val start = remember { FocusRequester() }
-            FocusAtStart(start, folders != null)
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (here != null) item(key = "take") {
-                    TvButton(stringResource(if (busy) R.string.connecting else R.string.pick_take, here.name), { take(here) }, Modifier.focusRequester(start), primary = true)
-                }
-                val list = folders.orEmpty()
-                items(list, key = { it.file.path }) { place ->
-                    TvCard({ trail = trail + place }, (if (here == null && place === list.first()) Modifier.focusRequester(start) else Modifier).fillMaxWidth(0.7f)) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TvIcon(if (here == null) Icon.Disk else Icon.Folder, Palette.AccentSoft, 20.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Text(place.name, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+            FolderRows(
+                take = here?.name, busy, folders?.map { it.name }, icon = if (here == null) Icon.Disk else Icon.Folder,
+                onTake = { here?.let(::take) }, onOpen = { i -> folders?.getOrNull(i)?.let { trail = trail + it } },
+            )
+        }
+    }
+}
+
+/** The names of [folders], one below the other (null: not known yet), and above them the button that takes the one they are in, called [take]. */
+@Composable
+internal fun FolderRows(take: String?, busy: Boolean, folders: List<String>?, icon: Icon, onTake: () -> Unit, onOpen: (Int) -> Unit) {
+    val start = remember { FocusRequester() }
+    FocusAtStart(start, folders != null)
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (take != null) item(key = "take") {
+            TvButton(if (busy) stringResource(R.string.connecting) else stringResource(R.string.pick_take, take), onTake, Modifier.focusRequester(start), primary = true)
+        }
+        itemsIndexed(folders.orEmpty()) { i, name ->
+            TvCard({ onOpen(i) }, (if (take == null && i == 0) Modifier.focusRequester(start) else Modifier).fillMaxWidth(0.7f)) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TvIcon(icon, Palette.AccentSoft, 20.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Text(name, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

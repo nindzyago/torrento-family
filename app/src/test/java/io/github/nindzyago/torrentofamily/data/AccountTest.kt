@@ -59,6 +59,22 @@ class AccountTest {
     }
 
     @Test
+    fun `a computer stays itself at another address`() {
+        val mac = nas.copy(host = "192.168.1.5", server = "Mac mini")
+        val moved = mac.copy(host = "192.168.1.9")
+        assertEquals(Library.id(mac), Library.id(moved))
+        assertTrue(mac.overlaps(moved))
+        assertFalse(mac.overlaps(moved.copy(server = "Mac Pro")))
+        assertEquals("Mac mini", JSONObject(moved.config("/c")).getString("server"))
+        assertEquals(listOf(Accounts.Saved(moved.copy(password = ""), "s")), Accounts.decode(Accounts.encode(listOf(Accounts.Saved(moved.copy(password = ""), "s")))))
+        val look = JSONObject(mac.look())
+        assertEquals("", look.getString("share"))
+        assertFalse(look.has("cache"))
+        // "Lake 23/25" of a Mac
+        assertEquals("Lake 23-25", nas.copy(share = "Media/Lake 23\uF02225").named(emptyList()).name)
+    }
+
+    @Test
     fun `no file comes from two sources`() {
         assertTrue(nas.overlaps(nas.copy(host = "smb://NAS.local/", user = "guest")))
         assertTrue(nas.overlaps(nas.copy(share = "Media/Trips")))

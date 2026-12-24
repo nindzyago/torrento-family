@@ -41,9 +41,9 @@ shares folders over SMB 2 or 3.
 
 3. If Android asks whether Downloader may install apps, allow it in the settings it offers, go back and press
    **Install**.
-4. Open Torrento Family. It looks for a NAS in the home network by itself; choose yours, or enter its address.
-5. Enter the name and the password of a user of the NAS. The password is stored encrypted on the box and goes nowhere
-   but to the NAS.
+4. Open Torrento Family. It looks for NAS and computers in the home network by itself; choose yours, or enter its address.
+5. Enter the name and the password, then choose the folder from a list. The password is stored encrypted on the box and
+   goes nowhere but to the NAS or computer it belongs to.
 
 With a computer at hand, `adb install torrento-family.apk` does the same.
 To update, install the new version over the old one: the login, favourites and settings stay.
@@ -59,14 +59,30 @@ On a Synology: **Control Panel → User & Group → Create**, then choose the sh
 
 ## More sources
 
-**Settings → Sources** connects one more NAS or network folder, and also a folder on the box or on a USB stick.
+**Settings → Sources** connects one more NAS, a folder on a computer, or a folder on the box or on a USB stick.
 
-- The field “Shared folder” also takes a folder inside of it: `Public/Photos`.
+- After signing in, the folder is chosen from a list. You can also type it, with a folder inside: `Public/Photos`.
 - Android asks once for access to the photos on the box and on sticks. Such files usually cannot be deleted from the
   app: Android does not allow it.
 - When a stick is pulled out, its trips stay in the list, and the pictures come back together with it.
-- Files from **Google Drive** can be shown through the NAS: a Synology can keep a copy of a Google Drive folder (the
-  package Cloud Sync), and then it is an ordinary folder.
+- Files from **Google Drive** can be shown as an ordinary folder. A Synology keeps a copy with the package Cloud Sync. On a
+  computer Google Drive for desktop does it in the mirroring mode: share its folder.
+
+### A folder on a Mac
+
+1. **System Settings → General → Sharing**: turn on **File Sharing**.
+2. Press ⓘ next to it and add the folder with your photos to **Shared Folders**.
+3. Open **Options…** there and tick your account under **Windows File Sharing**. Without it the Mac does not accept the
+   password from the TV.
+4. On the TV choose this Mac, enter the name and password you sign in to it with, and choose the folder.
+
+### A folder on a Windows computer
+
+1. Right-click the folder: **Properties → Sharing → Share…**, choose yourself and press **Share**.
+2. On the TV enter your Windows name and password. With a Microsoft account these are its email and password. A PIN does
+   not work.
+
+The computer has to be on and awake. If the folder is open to guests, enter the name `guest` and any password.
 
 ## Cleaning up a folder
 
