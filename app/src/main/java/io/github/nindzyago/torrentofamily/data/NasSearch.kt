@@ -14,10 +14,19 @@ import java.net.Inet4Address
 /** A file server of the home network: a NAS or a computer that shares folders. [address] has ":port" when it is not 445. */
 internal class FoundNas(val name: String, val address: String)
 
-/** Where the server that calls itself [name] is now; null when it does not announce itself. */
-internal suspend fun findNas(context: Context, name: String): String? = withContext(Dispatchers.Main) {
+/**
+ * Where the server of [nas] is now; null when it does not announce itself. After a [refused] password it is only told when
+ * somebody else is seen at the old address: a server with two addresses must not be asked twice with a wrong password.
+ */
+internal suspend fun findNas(context: Context, nas: Nas, refused: Boolean): String? = withContext(Dispatchers.Main) {
     val found = CompletableDeferred<String>()
-    val search = NasSearch(context, wanted = name) { found.complete(it.address) }
+    var there: String? = null
+    var stranger = !refused
+    val search = NasSearch(context) { box ->
+        if (box.name == nas.server) there = box.address else if (box.address == nas.host) stranger = true
+        val address = there
+        if (address != null && stranger) found.complete(address)
+    }
     search.start()
     try {
         withTimeoutOrNull(SEARCH_MS) { found.await() }
@@ -28,8 +37,8 @@ internal suspend fun findNas(context: Context, name: String): String? = withCont
 
 private const val SEARCH_MS = 4_000L
 
-/** Bonjour search for SMB servers, or for the one that is called [wanted]. The system resolves one name at a time, so the others wait in [queue]. Main thread only. */
-internal class NasSearch(context: Context, private val wanted: String? = null, private val onFound: (FoundNas) -> Unit) {
+/** Bonjour search for SMB servers. The system resolves one name at a time, so the others wait in [queue]. Main thread only. */
+internal class NasSearch(context: Context, private val onFound: (FoundNas) -> Unit) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<NsdServiceInfo>()
@@ -39,7 +48,7 @@ internal class NasSearch(context: Context, private val wanted: String? = null, p
     private val listener = object : NsdManager.DiscoveryListener {
         override fun onServiceFound(info: NsdServiceInfo) {
             main.post {
-                if (wanted == null || info.serviceName == wanted) queue += info
+                queue += info
                 resolveNext()
             }
         }

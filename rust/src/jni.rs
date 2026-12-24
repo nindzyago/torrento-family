@@ -135,6 +135,8 @@ fn open(config: &str) -> Result<Core, FsError> {
     if let Some(cache) = c.cache.as_ref().filter(|_| c.kind != "pictures") {
         claim(cache, &source);
     }
+    // chosen inside of a library, which its paths no longer tell
+    let guarded = [&c.share, &c.dir].iter().any(|p| p.split('/').any(kinds::is_library));
     let (fs, smb): (Arc<dyn Fs>, _) = match c.kind.as_str() {
         "smb" if !c.host.trim().is_empty() => {
             let config = SmbConfig { host: c.host, port: c.port, user: c.user, password: c.password };
@@ -155,7 +157,7 @@ fn open(config: &str) -> Result<Core, FsError> {
     };
     let library = c.cache.as_ref().filter(|_| c.kind != "pictures").map(|dir| dir.join(LIBRARY));
     Ok(Core {
-        library: Library::new(fs.clone(), share, library).inside(inside),
+        library: Library::new(fs.clone(), share, library).inside(inside).guarded(guarded),
         cache: c.cache.filter(|_| c.pictures).map(|dir| Cache::open(dir.join(PICTURES), c.cache_mb << 20)),
         fs,
         smb,

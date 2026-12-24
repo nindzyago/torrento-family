@@ -82,10 +82,12 @@ impl SmbFs {
         })
     }
 
-    /// The server has another address now: a computer gets a new one from the router now and then. Connections that work
-    /// stay, new ones go there.
+    /// The server has another address now: a computer gets a new one from the router now and then. Connections to
+    /// the old one are given up: whoever is there now is somebody else.
     pub fn moved(&self, host: &str, port: u16) {
         *lock(&self.link.address) = (host.to_string(), port);
+        // again one connection tries the password, and the others wait for it
+        self.link.proven.store(false, SeqCst);
         // that was the answer of somebody else
         self.link.refused.store(false, SeqCst);
     }
@@ -241,6 +243,7 @@ type Step<T> = std::result::Result<T, Fault>;
 
 struct Live {
     id: u64,
+    address: (String, u16),
     client: SmbClient,
     trees: HashMap<String, Arc<Tree>>,
 }
@@ -405,14 +408,15 @@ impl Link {
     async fn ready(&self, slot: &Slot, share: &str) -> Step<On> {
         let since = Instant::now();
         let mut live = slot.live.lock().await;
-        if live.as_ref().is_some_and(|l| l.client.is_disconnected()) || idle(&slot.used, STALE) {
+        if live.as_ref().is_some_and(|l| l.client.is_disconnected() || l.address != *lock(&self.address)) || idle(&slot.used, STALE) {
             slot.id.store(0, SeqCst);
             *live = None;
         }
         if live.is_none() {
-            let client = self.sign_in(since).await?;
+            let address = lock(&self.address).clone();
+            let client = self.sign_in(since, &address).await?;
             let id = self.ids.fetch_add(1, SeqCst);
-            *live = Some(Live { id, client, trees: HashMap::new() });
+            *live = Some(Live { id, address, client, trees: HashMap::new() });
             slot.id.store(id, SeqCst);
             *lock(&slot.used) = SystemTime::now();
         }
@@ -442,7 +446,7 @@ impl Link {
     }
 
     /// `since`: when the caller began to wait.
-    async fn sign_in(&self, since: Instant) -> Result<SmbClient> {
+    async fn sign_in(&self, since: Instant, (host, port): &(String, u16)) -> Result<SmbClient> {
         let mut gate = None;
         if !self.proven.load(SeqCst) {
             gate = Some(self.gate.lock().await);
@@ -457,7 +461,6 @@ impl Link {
             return Err(e.clone());
         }
         let (domain, user) = self.config.user.split_once('\\').unwrap_or(("", &self.config.user));
-        let (host, port) = lock(&self.address).clone();
         let config = ClientConfig {
             addr: if host.contains(':') && !host.starts_with('[') {
                 format!("[{host}]:{port}")

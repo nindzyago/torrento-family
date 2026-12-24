@@ -96,6 +96,7 @@ class AccountTest {
     fun `a part of a Final Cut library is not a source`() {
         assertTrue(nas.copy(share = "Media/Trip.fcpbundle/2024-03-15").insideLibrary)
         assertTrue(Nas("folder", "/storage/1234/Trip.FCPBUNDLE", "Trip", "", "").insideLibrary)
+        assertTrue(nas.copy(share = "Pictures/Photos Library.photoslibrary/originals").insideLibrary)
         assertFalse(nas.insideLibrary)
     }
 

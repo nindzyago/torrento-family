@@ -33,13 +33,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Until the first answer of the NAS (and after a refusal) nothing else may knock on it either, see [net].
  *
  * [choices] gives the text for FamilyCore.configure as it should be now, [make] opens the core from the saved login.
- * [find] looks for a server by its name in the home network and gives its address; [moved] remembers a new one.
+ * [find] looks for the server in the home network and gives its address, null when there is no reason to go there; it is told
+ * whether the password was refused. [moved] remembers a new address.
  */
 internal class Archive(
     nas: Nas,
     private val scope: CoroutineScope,
     private val choices: () -> String,
-    private val find: suspend (String) -> String?,
+    private val find: suspend (Nas, Boolean) -> String?,
     private val moved: (Nas) -> Unit,
     made: Core? = null,
     private val make: () -> Core?,
@@ -253,7 +254,7 @@ internal class Archive(
                 return
             }
             if (!good && !check(core, again = tries > 0)) {
-                // also after a refused password: that may have been another computer, which has got this address
+                // even after a refused password, when that was another computer, which has got this address
                 if (!followed && follow(core)) {
                     followed = true
                     denied = false
@@ -317,13 +318,13 @@ internal class Archive(
 
     /** Looks where the server is now; true when it is somewhere else and the core knows it. */
     private suspend fun follow(core: Core): Boolean {
-        val name = nas.server ?: return false
-        val host = find(name) ?: return false
+        if (nas.server == null) return false
+        val host = find(nas, refused(_state.value.connection)) ?: return false
         if (host.equals(nas.host.trim(), ignoreCase = true)) return false
         val there = nas.copy(host = host)
         withContext(Dispatchers.IO) {
             val (address, port) = Nas.splitHost(host)
-            core.call { FamilyCore.moved(it, address, port) }
+            runCatching { core.call { FamilyCore.moved(it, address, port) } }.onFailure { return@withContext }
             // disconnected meanwhile: it must not come back
             if (!closed) moved(there)
         }

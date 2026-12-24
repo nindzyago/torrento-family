@@ -69,7 +69,7 @@ data class Nas(
         return a.startsWith(b) || b.startsWith(a)
     }
 
-    /** A part of a Final Cut library: under a name of its own nobody would see that its files must not be deleted. */
+    /** A part of a library of Final Cut or Photos: under a name of its own nobody would see that its files must not be deleted. */
     internal val insideLibrary get() = (if (kind == "smb") share else host).split('/', '\\').any(::isLibrary)
 
     /** With a name that none of [others] has. The same share instead of [old] keeps its name, and with it hearts and history. */
@@ -87,7 +87,8 @@ data class Nas(
     companion object {
         const val SMB_PORT = 445
 
-        internal fun isLibrary(folder: String) = folder.endsWith(".fcpbundle", ignoreCase = true) || folder.endsWith(".imovielibrary", ignoreCase = true)
+        internal fun isLibrary(folder: String) = folder.endsWith(".fcpbundle", ignoreCase = true) || folder.endsWith(".imovielibrary", ignoreCase = true) ||
+            folder.endsWith(".photoslibrary", ignoreCase = true)
 
         /** "nas.local:4450" -> name and port; also takes what people copy: "smb://nas.local/Media". */
         internal fun splitHost(host: String): Pair<String, Int> {
@@ -138,9 +139,9 @@ class Accounts(context: Context) {
         write(if (old.any { it.nas.name == instead }) old.mapNotNull { if (it.nas.name == instead) new else it } else others + listOfNotNull(new))
     }
 
-    /** The source [name] is at another address now. */
+    /** The server of a source is at another address now; nothing else about it has changed. */
     @Synchronized
-    fun moved(name: String, host: String) = write(saved().map { if (it.nas.name == name) it.copy(nas = it.nas.copy(host = host)) else it })
+    fun moved(there: Nas) = write(saved().map { if (it.nas.copy(host = there.host) == there) it.copy(nas = there) else it })
 
     @Synchronized
     fun remove(name: String) = write(saved().filter { it.nas.name != name })

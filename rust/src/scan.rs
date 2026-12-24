@@ -143,6 +143,11 @@ pub fn place(path: &str) -> Place {
     place
 }
 
+/// Inside of a Final Cut library, or one itself. What it needs may lie anywhere; a library of Photos holds its own files.
+pub fn in_final_cut(path: &str) -> bool {
+    place(path) != Place::Folder && !path.split('/').find(|n| kinds::is_library(n)).is_some_and(kinds::is_photos_library)
+}
+
 /// The first three steps of a path, `/Share/section/trip`: what is stored together and searched for moved files.
 /// The share and its sections form one unit of their own.
 pub fn unit(key: &str) -> &str {

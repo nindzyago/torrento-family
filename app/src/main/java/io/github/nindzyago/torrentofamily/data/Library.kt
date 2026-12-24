@@ -54,7 +54,7 @@ class Library(private val context: Context, private val settings: Settings, priv
     private var watching = false
 
     private fun saved(nas: Nas, made: Core? = null) =
-        Archive(nas, scope, { forCore(nas) }, { findNas(context, it) }, { accounts.moved(it.name, it.host) }, made) { accounts.load(nas.name)?.let(::openCore) }
+        Archive(nas, scope, { forCore(nas) }, { at, refused -> findNas(context, at, refused) }, accounts::moved, made) { accounts.load(nas.name)?.let(::openCore) }
 
     /** The source a file or a folder belongs to. */
     private fun archiveOf(path: String): Archive? {
@@ -95,7 +95,7 @@ class Library(private val context: Context, private val settings: Settings, priv
     /**
      * Checks a source and, when it is good, saves it and starts reading. [instead]: the name of the source it replaces, null
      * for one more. Throws [NasException], "twice" when it is there already and
-     * "library" for a part of a Final Cut library; nothing changes then.
+     * "library" for a part of a library of Final Cut or Photos; nothing changes then.
      */
     suspend fun connect(wanted: Nas, instead: String? = null) {
         var made: Core? = null
@@ -106,7 +106,9 @@ class Library(private val context: Context, private val settings: Settings, priv
                 if (others.any { it.overlaps(wanted) }) throw NasException("twice", "this source is there already")
                 val old = archives.value.firstOrNull { it.nas.name == instead }?.nas
                 if (wanted.insideLibrary && old?.share != wanted.share) throw NasException("library", "a part of a Final Cut library")
-                named = wanted.named(others, old)
+                // up to 0.6 servers had no names here: with one the lists of this source would be read again
+                val same = old != null && old.server == null && old.host == wanted.host && old.share == wanted.share && old.user == wanted.user
+                named = wanted.copy(server = if (same) null else wanted.server).named(others, old)
                 val fresh = openCore(named).also { made = it }
                 fresh.call { FamilyCore.check(it) }
                 // a good password is not enough: is the folder there, and may this user read it?

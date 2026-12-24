@@ -461,6 +461,24 @@ fn deletes_nothing_while_a_library_is_unknown() {
 }
 
 #[test]
+fn a_library_of_photos_keeps_its_files_and_is_in_nobodys_way() {
+    let own = "/Media/Mac/Photos Library.photoslibrary/originals/A/1.heic";
+    let closed = "/Media/Mac/Old.photoslibrary";
+    let fs = Mem::new(&[(own, 1), ("/Media/Mac/Photos Library.photoslibrary/resources/1.jpg", 1), ("/Media/Поездки/a.jpg", 2)]);
+    fs.add(&format!("{closed}/originals/B/2.heic"), 1);
+    // macOS may refuse a look into it
+    fs.fail(closed, FsError::Denied);
+    let l = library(&fs, None);
+    l.refresh(QUIET).unwrap();
+    assert_eq!(names(&page(l.album_json("/Media/Mac", false)).unwrap()["items"]), ["1.heic"]);
+    assert_eq!(remove(&l, &[(own, 1), ("/Media/Поездки/a.jpg", 2)]), ["kept", "ok"]);
+    // a source chosen inside of a library
+    let l = library(&Mem::new(&[("/Media/A/1.heic", 1)]), None).guarded(true);
+    l.refresh(QUIET).unwrap();
+    assert_eq!(remove(&l, &[("/Media/A/1.heic", 1)]), ["kept"]);
+}
+
+#[test]
 fn second_refresh_is_cheap_and_sees_changes() {
     let fs = small();
     let l = library(&fs, None);

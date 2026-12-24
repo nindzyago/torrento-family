@@ -322,6 +322,15 @@ fn follows_a_server_to_another_address() {
     assert_eq!(fs.list("/Media").unwrap().len(), 2);
     assert_eq!(fs.read(Lane::Head, "/Media/Trips/2024 Island/IMG_1.jpg", 0, 7).unwrap(), b"picture");
     assert_eq!(stranger.s.logins.load(SeqCst), 1);
+
+    // the stranger may also let us in, and must not be asked any more either
+    let stranger = Server::start();
+    let fs = stranger.fs();
+    fs.list("/Media").unwrap();
+    fs.moved("127.0.0.1", computer.port);
+    let before = computer.s.logins.load(SeqCst);
+    fs.list("/Media").unwrap();
+    assert_eq!((stranger.s.logins.load(SeqCst), computer.s.logins.load(SeqCst)), (1, before + 1));
 }
 
 #[test]

@@ -131,6 +131,8 @@ pub struct Library {
     root: String,
     /// the folder of the share that `root` stands for, `photos/old/`; empty for a whole share
     inside: String,
+    /// `root` is a folder inside of a library of Final Cut or Photos: nothing may be deleted
+    guarded: bool,
     dir: Option<PathBuf>,
     state: Mutex<State>,
     /// writing files, one at a time
@@ -220,6 +222,7 @@ impl Library {
             fs,
             root,
             inside: String::new(),
+            guarded: false,
             dir,
             state: Mutex::new(state),
             disk: Mutex::new(()),
@@ -235,6 +238,11 @@ impl Library {
     /// The archive is not a share but a `folder` in it: links to its files go through that folder.
     pub fn inside(mut self, folder: &str) -> Library {
         self.inside = folder.split('/').filter(|s| !s.is_empty()).map(|s| kinds::key(s) + "/").collect();
+        self
+    }
+
+    pub fn guarded(mut self, guarded: bool) -> Library {
+        self.guarded = guarded;
         self
     }
 
@@ -558,7 +566,8 @@ impl Library {
     /// taken out of its library, or what its library leads to, and a DVD would not play without one of its parts.
     fn deletable(&self, path: &str, used: &Used) -> bool {
         let name = fs::name(path);
-        path.strip_prefix(&self.root).is_some_and(|rest| rest.starts_with('/'))
+        !self.guarded
+            && path.strip_prefix(&self.root).is_some_and(|rest| rest.starts_with('/'))
             && !path.split('/').any(|s| s == "." || s == "..")
             && !path.contains('\\')
             && kinds::kind(name).is_some()
@@ -1221,7 +1230,7 @@ struct Used {
 
 fn used_by_libraries(tree: &Tree) -> Used {
     let mut used = Used { paths: HashSet::new(), names: HashSet::new() };
-    for d in tree.dirs.values().filter(|d| scan::place(&d.path) != Place::Folder) {
+    for d in tree.dirs.values().filter(|d| scan::in_final_cut(&d.path)) {
         for (r, l) in d.recs.iter().filter_map(|r| Some((r, r.link.as_ref()?))) {
             match (&l.found, l.target.as_deref()) {
                 (Some(f), _) => drop(used.paths.insert(kinds::key(&f.path))),
@@ -1240,8 +1249,8 @@ fn used_by_libraries(tree: &Tree) -> Used {
 /// False while a folder of some Final Cut library was never read: what it needs is not known then.
 fn libraries_known(tree: &Tree) -> bool {
     tree.dirs.iter().all(|(k, d)| {
-        (d.listed > 0 || scan::place(&d.path) == Place::Folder)
-            && d.dirs().all(|r| scan::place(&fs::join(&d.path, &r.name)) == Place::Folder || tree.dirs.contains_key(&fs::join(k, &kinds::key(&r.name))))
+        (d.listed > 0 || !scan::in_final_cut(&d.path))
+            && d.dirs().all(|r| !scan::in_final_cut(&fs::join(&d.path, &r.name)) || tree.dirs.contains_key(&fs::join(k, &kinds::key(&r.name))))
     })
 }
 
