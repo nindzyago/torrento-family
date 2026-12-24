@@ -16,11 +16,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -186,7 +188,11 @@ internal fun PickFolderScreen(onDone: () -> Unit, onCancel: () -> Unit) {
 internal fun FolderRows(take: String?, busy: Boolean, folders: List<String>?, icon: Icon, onTake: () -> Unit, onOpen: (Int) -> Unit) {
     val start = remember { FocusRequester() }
     FocusAtStart(start, folders != null)
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // the focused one is a little bigger, and the list would cut its edges
+    LazyColumn(
+        Modifier.fillMaxSize().offset(x = (-10).dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 28.dp),
+    ) {
         if (take != null) item(key = "take") {
             TvButton(if (busy) stringResource(R.string.connecting) else stringResource(R.string.pick_take, take), onTake, Modifier.focusRequester(start), primary = true)
         }

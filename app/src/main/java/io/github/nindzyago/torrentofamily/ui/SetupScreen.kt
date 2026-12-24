@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
@@ -235,7 +236,9 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
                             editing = editing == f,
                             hidden = f == Field.Password && !visible,
                             input = input,
-                            modifier = Modifier.width(if (f == Field.Password) 390.dp else 520.dp).focusRequester(focus.getValue(f)),
+                            modifier = Modifier.width(if (f == Field.Password) 390.dp else 520.dp)
+                                // the button under its middle is the other one
+                                .focusProperties { if (f == Field.Share) down = connect }.focusRequester(focus.getValue(f)),
                             onChange = { text ->
                                 values = values + (f to text)
                                 error = null
