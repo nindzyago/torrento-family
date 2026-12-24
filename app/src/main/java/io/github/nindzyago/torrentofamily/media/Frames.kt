@@ -2,6 +2,8 @@ package io.github.nindzyago.torrentofamily.media
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import io.github.nindzyago.torrentofamily.core.FamilyCore
+import io.github.nindzyago.torrentofamily.core.NasException
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.take
@@ -23,6 +25,9 @@ internal object Decoder {
     val still = Mutex()
 }
 
+/** The NAS was away for a moment; the file is not to blame. */
+internal val PASSING = setOf("offline", "timeout", "cancelled", "auth")
+
 /** A still picture out of a video. */
 internal sealed interface Frame {
     class Found(val bitmap: Bitmap) : Frame
@@ -34,13 +39,53 @@ internal sealed interface Frame {
     data object NotNow : Frame
 }
 
-/** Takes still pictures from videos, one at a time. */
+/**
+ * Takes still pictures from videos. Several may be asked for at once: their bytes are fetched side by side, while the
+ * decoder works on one at a time.
+ */
 internal class Frames(private val library: Library) {
 
     /** Waits until no video is being watched. The picture fits into [width] x [height]. */
     suspend fun take(item: MediaItem, width: Int, height: Int): Frame {
         Decoder.watching.first { !it }
         library.awaitOnline()
+        quick(item, width, height)?.let { return it }
+        return slow(item, width, height)
+    }
+
+    /** One picture is read and nothing else, see [KeyFrame]. Null when that is not possible with this video or this box. */
+    private suspend fun quick(item: MediaItem, width: Int, height: Int): Frame? {
+        if (item.parts.isNotEmpty()) return null
+        for (path in listOfNotNull(item.proxy, item.path).filter(KeyFrame::possible)) {
+            val packed = try {
+                withContext(Dispatchers.IO) { library.net { FamilyCore.keyframe(it, path) } }
+            } catch (e: NasException) {
+                if (e.code in PASSING) return Frame.NotNow
+                // a light copy that is gone: the original may still be there
+                null
+            }
+            val key = packed?.let(KeyFrame::of) ?: continue
+            val bitmap = Decoder.still.withLock {
+                if (Decoder.watching.value) return Frame.NotNow
+                withContext(Dispatchers.IO) {
+                    try {
+                        StillDecoder.decode(key, width, height) { Decoder.watching.value }
+                    } catch (e: Exception) {
+                        // a chip that refuses this one, or is taken by somebody else
+                        null
+                    } catch (e: OutOfMemoryError) {
+                        null
+                    }
+                }
+            }
+            if (bitmap != null) return Frame.Found(bitmap)
+            if (Decoder.watching.value) return Frame.NotNow
+        }
+        return null
+    }
+
+    /** With the system's own means, which know more kinds of files. */
+    private suspend fun slow(item: MediaItem, width: Int, height: Int): Frame {
         return Decoder.still.withLock {
             withContext(Dispatchers.IO) {
                 var doubt = false

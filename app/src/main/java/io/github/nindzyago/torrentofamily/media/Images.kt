@@ -36,6 +36,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pictures of the archive in two sizes: tiles of the grid and whole screens.
@@ -60,7 +61,7 @@ class Images(context: Context, private val library: Library, private val scope: 
 
     private val shelf = WorkQueue(scope, workers = 1, work = ::fromBox)
     private val photos = WorkQueue(scope, workers = 2, work = ::fromPhoto)
-    private val videos = WorkQueue(scope, workers = 1, work = ::fromVideo)
+    private val videos = WorkQueue(scope, workers = LANES, work = ::fromVideo)
     private val large = WorkQueue(scope, workers = 2, work = ::whole)
     private var ahead: Job? = null
 
@@ -148,12 +149,15 @@ class Images(context: Context, private val library: Library, private val scope: 
         }
     }
 
-    /** Fetches tiles that will be needed soon, one after another; a new call replaces the previous one. */
+    /** Fetches tiles that will be needed soon, in this order; a new call replaces the previous one. */
     fun prefetch(items: List<MediaItem>) {
-        val wanted = items.filter { (!it.isVideo || it.poster != null) && ready(it) == null }.take(AHEAD)
+        val wanted = items.filter { ready(it) == null }.take(AHEAD)
         synchronized(shelf) {
             ahead?.cancel()
-            ahead = if (wanted.isEmpty()) null else scope.launch { wanted.forEach { tile(it) } }
+            ahead = if (wanted.isEmpty()) null else scope.launch {
+                val next = AtomicInteger()
+                repeat(LANES) { launch { while (true) tile(wanted.getOrNull(next.getAndIncrement()) ?: break) } }
+            }
         }
     }
 
@@ -314,8 +318,8 @@ class Images(context: Context, private val library: Library, private val scope: 
         const val HEAVY = 12L * 1024 * 1024
         const val ATTEMPTS = 3
         const val AHEAD = 48
-        /** the NAS was away for a moment; the file is not to blame */
-        val PASSING = setOf("offline", "timeout", "cancelled", "auth")
+        /** as many at once, so that the NAS is never waited for with nothing else to do */
+        const val LANES = 3
     }
 }
 

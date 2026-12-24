@@ -23,10 +23,19 @@ android {
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
 
-    // -PidSuffix=.try makes a debug build that is installed beside the usual one and does not touch its login
+    // -PidSuffix=.try makes a build that is installed beside the usual one and does not touch its login
+    val suffix = providers.gradleProperty("idSuffix").orNull?.ifEmpty { null }
     buildTypes {
-        debug { applicationIdSuffix = providers.gradleProperty("idSuffix").orNull?.ifEmpty { null } }
+        debug { applicationIdSuffix = suffix }
+        // for the box: a debug build runs several times slower. The same key, so that one goes over the other
+        release {
+            applicationIdSuffix = suffix
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
+    lint { checkReleaseBuilds = false }
 
     buildFeatures {
         compose = true

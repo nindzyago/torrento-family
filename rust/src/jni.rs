@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::cache::Cache;
 use crate::dirfs::DirFs;
 use crate::fs::{File, Fs, FsError};
+use crate::keyframe;
 use crate::library::Library;
 use crate::preview;
 use crate::smb::{ReadAhead, SmbConfig, SmbFs};
@@ -421,6 +422,22 @@ pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_p
         let quarter = |n: u32| ((n / 4).min(0xffff) as u16).to_be_bytes();
         let ([w0, w1], [h0, h1]) = (quarter(p.width), quarter(p.height));
         bytes(env, &[p.orientation, 0, w0, w1, h0, h1], &p.jpeg)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_nindzyago_torrentofamily_core_FamilyCore_keyframe<'l>(
+    env: EnvUnowned<'l>,
+    _: Class<'l>,
+    handle: jlong,
+    path: JString<'l>,
+) -> JByteArray<'l> {
+    call(env, |env| {
+        let core = find(&CORES, handle)?;
+        match keyframe::packed(&*core.fs, &text(env, &path)?)? {
+            Some(data) => bytes(env, &[], &data),
+            None => Ok(JByteArray::default()),
+        }
     })
 }
 

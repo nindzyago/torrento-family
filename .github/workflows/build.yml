@@ -106,8 +106,9 @@ jobs:
         id: apk
         if: ${{ !cancelled() && steps.kotlin.outcome == 'success' && steps.core.outcome == 'success' }}
         run: |
-          ./gradlew --console=plain assembleDebug
-          apk=app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew --console=plain assembleDebug assembleRelease
+          ls -l app/build/outputs/apk/debug/app-debug.apk
+          apk=app/build/outputs/apk/release/app-release.apk
           ls -l "$apk"
           unzip -l "$apk" 'lib/*'
           for abi in armeabi-v7a arm64-v8a; do
@@ -125,6 +126,11 @@ jobs:
         with:
           name: torrento-family-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        with:
+          name: torrento-family
+          path: app/build/outputs/apk/release/app-release.apk
       # famcli runs on the box: adb push famcli /data/local/tmp
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.core.outcome == 'success' }}

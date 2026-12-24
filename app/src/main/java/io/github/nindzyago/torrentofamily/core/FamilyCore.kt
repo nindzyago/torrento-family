@@ -48,6 +48,8 @@ object FamilyCore {
      * (big endian, 0 = unknown), so that black bars of the preview can be cut off.
      */
     @JvmStatic external fun preview(handle: Long, path: String, size: Long): ByteArray?
+    /** One whole picture out of an MP4 or MOV, still packed, see KeyFrame.of; null when it is not for a plain decoder. */
+    @JvmStatic external fun keyframe(handle: Long, path: String): ByteArray?
     /** The full picture ready for a decoder: the file itself, or for CR2 the JPEG inside. Byte 0: orientation to apply (0 = the decoder does it). */
     @JvmStatic external fun photo(handle: Long, path: String, size: Long, maxBytes: Long): ByteArray
 

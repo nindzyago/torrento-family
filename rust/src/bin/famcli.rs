@@ -8,6 +8,7 @@ use std::time::Instant;
 use familycore::dirfs::DirFs;
 use familycore::fs::{join, Entry, Fs, FsError};
 use familycore::library::Library;
+use familycore::keyframe;
 use familycore::preview;
 use familycore::smb::{SmbConfig, SmbFs};
 use serde_json::Value;
@@ -22,6 +23,7 @@ famcli [--dir <folder>] [--share <name>] [--cache <folder>] <command>
   album <path>              everything below a folder, the way the app orders it
   search <words>            what the voice search finds
   thumb <file> [out.jpg]    the small picture stored inside a photo
+  still <video> [out]       one whole picture out of an MP4 or MOV, as a raw H.264 or H.265 stream
   read <file> [MiB]         speed of reading like the player does, 100 MiB unless told otherwise
 
 Paths look like /Media/folder/file. The NAS is taken from FAMILY_NAS=smb://user@host[:port]/share, its password from
@@ -75,7 +77,7 @@ fn run(out: &mut Out) -> Result<(), Fail> {
         None => Ok(default),
     };
     match command {
-        "ls" | "album" | "thumb" => drop(path(0)?),
+        "ls" | "album" | "thumb" | "still" => drop(path(0)?),
         "tree" | "read" => drop((path(0)?, number(1, 1)?)),
         "search" if rest.is_empty() => return Err("search for what?".into()),
         "shares" | "scan" | "search" => {}
@@ -145,6 +147,16 @@ fn run(out: &mut Out) -> Result<(), Fail> {
                 }
             }
         }
+        "still" => match keyframe::keyframe(&*fs, path(0)?)? {
+            None => writeln!(out, "no picture for a plain decoder")?,
+            Some(k) => {
+                let (codec, w, h, turns, n) = (k.codec, k.width, k.height, k.turns, k.data.len());
+                writeln!(out, "{codec:?} {w}x{h} shown {:?} turns {turns}, {n} bytes in {} ms", k.shown, started.elapsed().as_millis())?;
+                if let Some(to) = rest.get(1) {
+                    std::fs::write(to, [k.config, k.data].concat())?;
+                }
+            }
+        },
         "read" => speed(out, &*fs, path(0)?, number(1, 100)?)?,
         _ => unreachable!("checked above"),
     }

@@ -53,11 +53,11 @@ class MainActivity : ComponentActivity() {
 
     /**
      * System search (the microphone button of the remote), or adb: `am start ... --es query "..."`. SearchManager.QUERY is
-     * also "query". Debug builds: `--es demo <folder>` shows a folder of the box instead of the NAS.
+     * also "query". Debug builds and the ones installed beside the usual app: `--es demo <folder>` shows a folder of the box instead of the NAS.
      */
     private fun take(intent: Intent) {
         val demo = intent.getStringExtra("demo")
-        if (demo != null && applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return openDemo(demo)
+        if (demo != null && (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || packageName.endsWith(".try"))) return openDemo(demo)
         val query = intent.getStringExtra(SearchManager.QUERY)?.takeIf { it.isNotBlank() }
         if (query != null || intent.action in SEARCHES) search(query)
     }

@@ -3,6 +3,7 @@ pub mod cache;
 pub mod dirfs;
 pub mod fs;
 pub mod jni;
+pub mod keyframe;
 pub mod kinds;
 pub mod library;
 pub mod names;
