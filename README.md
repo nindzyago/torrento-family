@@ -8,15 +8,16 @@ boxes with 2 GB of memory.
 **Русская версия: [README.ru.md](README.ru.md)**
 
 - **Cinema.** One trip fills the screen: ↑↓ another trip, ←→ another picture of it, OK opens it.
-- **All folders** as they are on the NAS, with grids that stay quick with thousands of files.
+- **Folders** as they are on the NAS: a catalogue to walk through, and OK shows what is in a folder as
+  films again. Grids stay quick with thousands of files.
   Final Cut libraries open as albums of their original clips.
 - **Viewer** for photos (JPEG, HEIC, PNG, WebP, CR2 previews) and videos of phones, cameras, drones
   and camcorders, through the hardware decoders of the box.
-- **Favourites**, a **photo frame** (also as a screensaver) and **voice search** by the name of a trip.
+- **Favourites**: hold OK on a photo, a video or a folder. A **photo frame** (also as a screensaver) and **voice search** by the name of a trip.
 - **Read-only.** The app never changes, moves or deletes anything on the NAS: the part that talks to
   it has no code for writing. Favourites, covers and small pictures are kept on the box.
 
-Not in version 0.1: hidden folders and a PIN, a timeline and a map, DV, ProRes and DivX 3 videos.
+Not there yet: hidden folders and a PIN, a timeline and a map, DV, ProRes and DivX 3 videos.
 
 ## Requirements
 

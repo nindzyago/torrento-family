@@ -29,7 +29,10 @@ internal data class CinemaSpot(
     val header: Int = -1,
 )
 
-/** [pages]: films and the page with all folders; [tiles]: pictures and buttons in the row of the current page. */
+/**
+ * [pages]: films and the page with all folders; [tiles]: pictures and buttons in the row of the current page; [pills]:
+ * buttons of the header, 0 inside a folder, where up from the first film leads to the last one.
+ */
 internal fun moveInCinema(spot: CinemaSpot, key: RemoteKey, repeat: Int, pages: Int, tiles: Int, pills: Int): CinemaSpot {
     if (spot.header >= 0) return when (key) {
         RemoteKey.Left -> spot.copy(header = (spot.header - 1).coerceAtLeast(0))
@@ -43,7 +46,12 @@ internal fun moveInCinema(spot: CinemaSpot, key: RemoteKey, repeat: Int, pages: 
         RemoteKey.Left -> spot.copy(frame = (spot.frame - 1).coerceIn(0, (tiles - 1).coerceAtLeast(0)))
         RemoteKey.Right -> spot.copy(frame = (spot.frame + 1).coerceIn(0, (tiles - 1).coerceAtLeast(0)))
         // a held key stops at either end; only a new press goes past it
-        RemoteKey.Up -> if (spot.page > 0) page(spot.page - 1) else if (repeat == 0) spot.copy(header = 0) else spot
+        RemoteKey.Up -> when {
+            spot.page > 0 -> page(spot.page - 1)
+            repeat > 0 -> spot
+            pills > 0 -> spot.copy(header = 0)
+            else -> if (pages > 1) page(pages - 1) else spot
+        }
         RemoteKey.Down -> if (spot.page < pages - 1) page(spot.page + 1) else if (repeat == 0 && pages > 1) page(0) else spot
         else -> spot
     }
@@ -56,6 +64,9 @@ internal fun withGuest(frames: List<MediaItem>, slot: Int, guest: MediaItem?): L
     frames.any { it.path == guest.path } -> frames.filter { it.path != guest.path }.toMutableList().also { it.add(slot, guest) }
     else -> frames.toMutableList().also { it[slot] = guest }
 }
+
+/** Pictures of a film in the row, with one place left for the way to all of them. */
+internal const val FILM_FRAMES = 7
 
 internal const val GRID_COLUMNS = 6
 
@@ -81,6 +92,38 @@ internal fun moveInGrid(index: Int, count: Int, key: RemoteKey, repeat: Int, col
         RemoteKey.Next -> toRow(row + GRID_PAGE)
         RemoteKey.Previous -> toRow(row - GRID_PAGE)
         else -> index
+    }
+}
+
+/** Where the highlight of a grid is: a button, one of the folders, or neither: then it is on a picture. */
+internal data class GridPlace(val button: Int = -1, val folder: Int = -1)
+
+/**
+ * What [button] and [folder] mean with the lists there are now: a folder that has lost its heart is gone, and so may be
+ * the last picture. [pictures] is null while the list is on its way: then the buttons can already be pressed.
+ */
+internal fun placeInGrid(button: Int, folder: Int, folders: Int, pictures: Int?): GridPlace = when {
+    folder >= 0 && folders > 0 -> GridPlace(folder = folder.coerceAtMost(folders - 1))
+    pictures == null -> GridPlace(button = button.coerceAtLeast(0))
+    // without pictures there are no buttons either
+    pictures == 0 && folders > 0 -> GridPlace(folder = 0)
+    else -> GridPlace(button = button)
+}
+
+/** The buttons and the folders above the pictures. */
+internal fun moveAboveGrid(at: GridPlace, key: RemoteKey, repeat: Int, folders: Int, pictures: Int): GridPlace {
+    val inGrid = GridPlace()
+    return when (key) {
+        RemoteKey.Left -> if (at.button >= 0) GridPlace(button = 0) else GridPlace(folder = (at.folder - 1).coerceAtLeast(0))
+        RemoteKey.Right -> if (at.button >= 0) GridPlace(button = 1) else GridPlace(folder = (at.folder + 1).coerceAtMost(folders - 1))
+        RemoteKey.Up -> if (at.folder >= 0 && pictures > 0 && repeat == 0) GridPlace(button = 0) else at
+        RemoteKey.Down -> when {
+            repeat > 0 -> at
+            at.button >= 0 && folders > 0 -> GridPlace(folder = 0)
+            pictures > 0 -> inGrid
+            else -> at
+        }
+        else -> at
     }
 }
 

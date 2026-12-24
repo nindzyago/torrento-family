@@ -2,6 +2,7 @@
 <!-- main screen, folders, grid, sign-in, settings -->
 <resources>
     <!-- main screen -->
+    <string name="header_folders">Folders</string>
     <string name="header_voice">Voice</string>
     <string name="header_favorites">Favourites</string>
     <string name="header_frame">Photo frame</string>
@@ -28,6 +29,19 @@
     <string name="back">Back</string>
 
     <!-- folders and grid -->
+    <string name="hint_as_films">show as films</string>
+    <string name="hint_pictures">open the pictures</string>
+    <string name="hint_deeper">folders inside</string>
+    <string name="hint_hold">Hold OK</string>
+    <string name="hint_like">add to favourites</string>
+    <string name="hint_unlike">remove from favourites</string>
+    <string name="heart_photo">The photo is in favourites now</string>
+    <string name="heart_video">The video is in favourites now</string>
+    <string name="heart_folder">The folder is in favourites now</string>
+    <string name="heart_off">Removed from favourites</string>
+    <string name="part_folders">Folders, %1$s</string>
+    <string name="part_items">Photos and videos, %1$s</string>
+    <string name="place_of">%1$s of %2$s</string>
     <string name="row_all">Everything together</string>
     <string name="row_loose">Pictures without a folder</string>
     <string name="folder_failed">This folder could not be opened</string>
@@ -41,7 +55,7 @@
     <string name="album_empty">There is nothing here</string>
     <string name="album_empty_hint">There are no photos or videos in this folder.</string>
     <string name="favorites_empty">There are no favourites yet</string>
-    <string name="favorites_empty_hint">While watching a photo or a video press down twice and choose “Add to favourites”.</string>
+    <string name="favorites_empty_hint">Choose a photo, a video or a folder and hold OK.</string>
     <plurals name="photos_count">
         <item quantity="one">%1$s photo</item>
         <item quantity="other">%1$s photos</item>

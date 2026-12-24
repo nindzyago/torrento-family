@@ -36,17 +36,20 @@ import kotlinx.coroutines.delay
  *
  * [onKey] gets arrows when they go down, with the number of repeats while held. OK and Back come when they are released,
  * and only if they were pressed here: otherwise the end of a press would act on the screen that this press has just opened.
+ * OK held for half a second is [onHold], while it is still down; when that has nothing to do and returns false, it stays a press.
  */
 @Composable
 internal fun RemoteSurface(
     label: String,
     onKey: (key: RemoteKey, repeat: Int) -> Boolean,
     modifier: Modifier = Modifier,
+    onHold: () -> Boolean = { false },
     content: @Composable BoxScope.() -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     val pressed = remember { mutableSetOf<RemoteKey>() }
     val handler by rememberUpdatedState(onKey)
+    val hold by rememberUpdatedState(onHold)
     KeepFocus(focus) { onFocus ->
         Box(
             modifier
@@ -65,6 +68,8 @@ internal fun RemoteSurface(
                             val repeat = ev.nativeKeyEvent.repeatCount
                             if (!onRelease) return@onKeyEvent handler(key, repeat)
                             if (repeat == 0) pressed += key
+                            // the system marks the first repeat, which comes after the time it takes for a long press
+                            else if (key == RemoteKey.Ok && ev.nativeKeyEvent.isLongPress && key in pressed && hold()) pressed -= key
                             true
                         }
                         KeyEventType.KeyUp -> {

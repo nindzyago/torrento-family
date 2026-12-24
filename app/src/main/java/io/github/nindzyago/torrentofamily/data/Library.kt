@@ -160,9 +160,13 @@ class Library(context: Context, private val settings: Settings, private val scop
         }
     }
 
-    /** What is known about a folder at once, then what the NAS says now. Throws only when there is nothing to show. */
-    fun folder(path: String): Flow<FolderPage> = flow {
+    /**
+     * What is known about a folder at once, then what the NAS says now. Throws only when there is nothing to show.
+     * An empty [folder] is the whole archive.
+     */
+    fun folder(folder: String): Flow<FolderPage> = flow {
         opened()
+        val path = folder.ifEmpty { core?.root ?: throw NasException("offline", "not signed in") }
         val cached = local { FamilyCore.folder(it, path, false) }?.let(CoreJson::folder)
         if (cached != null) emit(cached)
         val now = fresh(cached != null) { FamilyCore.folder(it, path, true) }?.let(CoreJson::folder)

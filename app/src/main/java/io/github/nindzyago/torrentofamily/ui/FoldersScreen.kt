@@ -4,6 +4,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,37 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
-import io.github.nindzyago.torrentofamily.core.NasException
-import io.github.nindzyago.torrentofamily.data.Connection
-import io.github.nindzyago.torrentofamily.data.FolderPage
 import io.github.nindzyago.torrentofamily.data.MediaItem
-import io.github.nindzyago.torrentofamily.data.Node
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 import io.github.nindzyago.torrentofamily.ui.viewer.quiet
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.catch
 import kotlin.math.abs
 
-/** A line of the list: everything together, the pictures that lie in no folder, or a folder. */
-internal data class FolderRow(val kind: Kind, val node: Node) {
-    enum class Kind { All, Loose, Folder }
-
-    val key get() = if (kind == Kind.Folder) node.path else kind.name
-}
-
-/** Before the first answer there is already "everything together", so the highlight has a place and OK works. */
-internal fun folderRows(path: String, page: FolderPage?): List<FolderRow> {
-    if (page == null) return listOf(FolderRow(FolderRow.Kind.All, Node(path, crumbs(path).lastOrNull().orEmpty())))
-    val loose = page.items.takeIf { it.isNotEmpty() && page.folders.isNotEmpty() }?.let { items ->
-        page.node.copy(photos = items.count { !it.isVideo }, videos = items.count { it.isVideo }, frames = items.take(PREVIEWS))
-    }
-    return listOf(FolderRow(FolderRow.Kind.All, page.node)) +
-        listOfNotNull(loose?.let { FolderRow(FolderRow.Kind.Loose, it) }) +
-        page.folders.map { FolderRow(FolderRow.Kind.Folder, it) }
-}
-
 internal class FoldersState {
-    var page by mutableStateOf<FolderPage?>(null)
+    val folder = OpenFolder()
     var index by mutableIntStateOf(0)
     var key by mutableStateOf<String?>(null)
 }
@@ -86,45 +64,36 @@ private const val VISIBLE = 9
 private val SignColor = Color(0xFF8E90A0)
 private val AboutColor = Color(0xFFB9BDC8)
 
-/** Folders of a section on the left, what is inside the highlighted one on the right. Left goes one level up. */
+/**
+ * The catalogue: folders on the left, what is inside the highlighted one on the right. Right and left go through the
+ * levels, OK shows the highlighted folder as films (see [InsideScreen]) or, when there are no folders in it, its pictures.
+ */
 @Composable
 internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val library = LocalServices.current.library
     val archive by library.state.collectAsState()
     val connection = archive.connection
-    val counting = archive.scan != null
-    var error by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
-    // once more when the walk over the NAS ends: now the folders have their numbers
-    LaunchedEffect(path, attempt, counting) {
-        error = null
-        if (attempt > 0) delay(RETRY_PAUSE)
-        try {
-            library.folder(path).collect { state.page = it }
-        } catch (e: NasException) {
-            error = e.code
-        }
-    }
+    val folder = state.folder
+    folder.Read(path, archive)
 
-    // the NAS came back by itself
-    LaunchedEffect(connection == Connection.Online) { if (connection == Connection.Online && error != null) attempt++ }
-
-    val rows = remember(path, state.page) { folderRows(path, state.page) }
+    val rows = remember(path, folder.page) { folderRows(path, folder.page) }
     val at = rows.whereIs(state.key, state.index) { it.key }
-    val row = rows[at]
-    val failed = error != null && state.page == null
+    val row = rows.getOrNull(at)
+    val failed = folder.failed
 
-    fun openRow(r: FolderRow) = nav.open(
+    fun openRow(r: FolderRow, deeper: Boolean) = nav.open(
         when (r.kind) {
             FolderRow.Kind.All -> Screen.Grid(path, r.node.title)
             FolderRow.Kind.Loose -> Screen.Grid(LOOSE + path, r.node.title)
-            FolderRow.Kind.Folder -> screenOf(r.node)
+            FolderRow.Kind.Folder -> if (deeper && r.node.opensFolders) Screen.Folders(r.node.path) else screenOf(r.node)
         },
     )
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
         val here = rows.whereIs(state.key, state.index) { it.key }
+        val row = rows.getOrNull(here)
         fun go(to: Int) {
+            if (rows.isEmpty()) return
             state.index = to.coerceIn(0, rows.lastIndex)
             state.key = rows[state.index].key
         }
@@ -134,67 +103,84 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
             RemoteKey.Next -> go(here + VISIBLE - 1)
             RemoteKey.Previous -> go(here - VISIBLE + 1)
             RemoteKey.Ok -> when {
-                !failed -> openRow(rows[here])
+                !failed -> if (row != null) openRow(row, deeper = false)
                 // the same password again would only bring the NAS closer to blocking the box
-                error == "auth" -> nav.open(Screen.Setup)
+                folder.error == "auth" -> nav.open(Screen.Setup)
                 else -> {
                     library.retry()
-                    attempt++
+                    folder.retry()
                 }
             }
             // a held arrow must not run through all the levels
-            RemoteKey.Right -> if (repeat == 0 && !failed) openRow(rows[here])
+            RemoteKey.Right -> if (repeat == 0 && !failed && row != null) openRow(row, deeper = true)
             RemoteKey.Left -> if (repeat == 0) nav.back()
             RemoteKey.Back -> nav.back()
-            RemoteKey.Play, RemoteKey.PlayPause -> if (repeat == 0 && !failed && rows[here].kind != FolderRow.Kind.Loose) {
-                nav.open(Screen.Viewer(ViewSource.Album(rows[here].node.path), rows[here].node.title, null, play = true))
+            RemoteKey.Play, RemoteKey.PlayPause -> if (repeat == 0 && !failed && row != null && row.kind != FolderRow.Kind.Loose) {
+                nav.open(Screen.Viewer(ViewSource.Album(row.node.path), row.node.title, null, play = true))
             }
             else -> return false
         }
         return true
     }
 
-    // a folder the walk has not reached yet has neither numbers nor pictures: look inside when the highlight stays on it
-    var peek by remember(row.key) { mutableStateOf<FolderPage?>(null) }
-    LaunchedEffect(row.key, row.node.frames.isEmpty()) {
-        if (row.kind != FolderRow.Kind.Folder || row.node.frames.isNotEmpty()) return@LaunchedEffect
-        delay(400)
-        library.folder(row.node.path).catch { }.collect { seen ->
-            peek = seen
-            // now it is known whether there are folders inside: the arrow and OK depend on it
-            state.page = state.page?.let { p ->
-                p.copy(folders = p.folders.map { if (it.path == seen.node.path) it.copy(hasFolders = seen.node.hasFolders) else it })
-            }
-        }
-    }
-    val node = row.node
-    val inside = peek
-    val frames = node.frames.ifEmpty { if (inside == null) emptyList() else inside.node.frames.ifEmpty { inside.items } }.take(PREVIEWS)
-    val counts = if (node.total < 0 && inside != null && inside.node.total >= 0) inside.node else node
+    val looked = folder.looked(row?.node?.takeIf { row.kind == FolderRow.Kind.Folder })
+    val node = looked ?: row?.node
+    val hearts = LocalHearts.current
+    // before the first answer nothing is known but the path
+    fun onHold(): Boolean =
+        !failed && folder.page != null && node != null && row != null && row.kind != FolderRow.Kind.Loose && hearts.toggle(node)
 
-    val about = listOfNotNull(
+    val about = if (row == null || node == null) "" else listOfNotNull(
         if (row.kind == FolderRow.Kind.Folder) node.subtitle?.takeIf { !node.title.contains(it, ignoreCase = true) } else rowTitle(row),
-        countsText(counts.photos, counts.videos),
+        countsText(node.photos, node.videos),
     ).joinToString(", ")
+    // the share has a name of its own, which says nothing here
+    val title = if (path == ARCHIVE && row?.kind != FolderRow.Kind.Folder) stringResource(R.string.all_folders) else node?.title.orEmpty()
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
-    RemoteSurface(if (failed) stringResource(errorButton(error)) else node.title + ", " + about, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg)) {
+    RemoteSurface(if (failed) stringResource(errorButton(folder.error)) else "$title, $about", @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
         Box(Modifier.offset(ScreenGutter, 24.dp)) { Logo(32.dp) }
         connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp)) }
         if (failed) {
-            Message(stringResource(R.string.folder_failed), errorHint(error), stringResource(errorButton(error)), true)
+            Message(stringResource(R.string.folder_failed), errorHint(folder.error), stringResource(errorButton(folder.error)), true)
         } else {
             Text(
-                (listOf(stringResource(R.string.all_folders)) + crumbs(path)).joinToString(" / "),
+                trail(path),
                 fontSize = Type.Caption, color = Palette.Muted, maxLines = 1, overflow = TextOverflow.StartEllipsis,
                 modifier = Modifier.offset(60.dp, 82.dp).width(264.dp),
             )
             FolderList(rows, at, Modifier.offset(ScreenGutter, 112.dp).width(276.dp).height((540 - 112).dp))
-            // while it is not known what is inside there are empty places; when it is, only as many as there are pictures
-            val places = if (frames.isNotEmpty()) frames.size else if (counts.total == 0) 0 else PREVIEWS
-            Inside(node.title, about, frames, places, Modifier.offset(356.dp, 78.dp).size(556.dp, 462.dp))
+            if (row != null && node != null) {
+                // while it is not known what is inside there are empty places; when it is, only as many as there are pictures
+                val places = if (node.frames.isNotEmpty()) node.frames.size.coerceAtMost(PREVIEWS) else if (node.total == 0) 0 else PREVIEWS
+                Inside(title, about, node.frames, places, Modifier.offset(356.dp, 78.dp).size(556.dp, 400.dp))
+                Row(Modifier.offset(356.dp, 482.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    val folders = row.kind == FolderRow.Kind.Folder && node.opensFolders
+                    KeyHint("OK", stringResource(if (folders) R.string.hint_as_films else R.string.hint_pictures))
+                    if (folders) KeyHint("→", stringResource(R.string.hint_deeper))
+                }
+                if (row.kind != FolderRow.Kind.Loose) Box(Modifier.offset(356.dp, 509.dp)) {
+                    KeyHint(stringResource(R.string.hint_hold), stringResource(if (node.path in LocalLiked.current) R.string.hint_unlike else R.string.hint_like))
+                }
+            }
         }
     }
 }
+
+/** What a key of the remote does here. */
+@Composable
+private fun KeyHint(key: String, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.background(Palette.SurfaceHi, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+            Text(key, fontSize = Type.Caption, fontWeight = FontWeight.Medium, color = Palette.Text)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = Type.Caption, color = AboutColor, maxLines = 1)
+    }
+}
+
+/** "All folders / Trips / Kenya". */
+@Composable
+internal fun trail(path: String): String = (listOf(stringResource(R.string.all_folders)) + crumbs(path)).joinToString(" / ")
 
 @Composable
 private fun Inside(title: String, about: String, frames: List<MediaItem>, places: Int, modifier: Modifier) {
@@ -223,6 +209,7 @@ private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier)
     val top = (selected - VISIBLE / 2).coerceIn(0, (rows.size - VISIBLE).coerceAtLeast(0))
     val list = rememberLazyListState(initialFirstVisibleItemIndex = top)
     val rowPx = with(LocalDensity.current) { ROW.dp.toPx() }
+    val liked = LocalLiked.current
     LaunchedEffect(top, rows.size) {
         val by = (top - list.firstVisibleItemIndex) * rowPx - list.firstVisibleItemScrollOffset
         if (abs(by) > 3 * rowPx) list.scrollToItem(top) else if (abs(by) >= 1f) list.animateScrollBy(by, tween(120))
@@ -253,7 +240,11 @@ private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier)
                     rowTitle(r), modifier = Modifier.weight(1f), fontSize = Type.Body, color = content,
                     fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                if (r.kind == FolderRow.Kind.Folder && screenOf(r.node) is Screen.Folders) TvIcon(Icon.ChevronRight, sign, 16.dp)
+                if (r.kind == FolderRow.Kind.Folder && r.node.path in liked) {
+                    TvIcon(Icon.HeartFilled, if (focused) Palette.OnAccent else Palette.Heart, 14.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (r.kind == FolderRow.Kind.Folder && r.node.opensFolders) TvIcon(Icon.ChevronRight, sign, 16.dp)
             }
         }
     }

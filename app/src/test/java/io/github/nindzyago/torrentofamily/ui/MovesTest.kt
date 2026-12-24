@@ -47,6 +47,33 @@ class MovesTest {
         assertEquals(0, moveInCinema(CinemaSpot(), RemoteKey.Right, 0, pages = 1, tiles = 0, pills = 4).frame)
     }
 
+    @Test fun `inside a folder there is no header and the films go round`() {
+        fun inside(spot: CinemaSpot, key: RemoteKey, repeat: Int = 0, pages: Int = 3) = moveInCinema(spot, key, repeat, pages, tiles = 8, pills = 0)
+        assertEquals(CinemaSpot(page = 2), inside(CinemaSpot(key = "a"), RemoteKey.Up))
+        assertEquals(CinemaSpot(key = "a"), inside(CinemaSpot(key = "a"), RemoteKey.Up, repeat = 2))
+        assertEquals("the only one", CinemaSpot(key = "a"), inside(CinemaSpot(key = "a"), RemoteKey.Up, pages = 1))
+        assertEquals(0, inside(CinemaSpot(page = 2), RemoteKey.Down).page)
+    }
+
+    @Test fun `favourites go from the buttons to the folders to the pictures and back`() {
+        val button = GridPlace(button = 1)
+        val folder = moveAboveGrid(button, RemoteKey.Down, 0, folders = 3, pictures = 9)
+        assertEquals(GridPlace(folder = 0), folder)
+        assertEquals(GridPlace(folder = 2), moveAboveGrid(GridPlace(folder = 2), RemoteKey.Right, 0, folders = 3, pictures = 9))
+        assertEquals(GridPlace(), moveAboveGrid(folder, RemoteKey.Down, 0, folders = 3, pictures = 9))
+        assertEquals("nothing below", folder, moveAboveGrid(folder, RemoteKey.Down, 0, folders = 3, pictures = 0))
+        assertEquals(GridPlace(button = 0), moveAboveGrid(folder, RemoteKey.Up, 0, folders = 3, pictures = 9))
+        assertEquals("no buttons without pictures", folder, moveAboveGrid(folder, RemoteKey.Up, 0, folders = 3, pictures = 0))
+        assertEquals("an album has no folders here", GridPlace(), moveAboveGrid(GridPlace(button = 0), RemoteKey.Down, 0, folders = 0, pictures = 9))
+    }
+
+    @Test fun `a heart taken off moves the highlight to what is left`() {
+        assertEquals(GridPlace(folder = 1), placeInGrid(-1, 2, folders = 2, pictures = 5))
+        assertEquals(GridPlace(), placeInGrid(-1, 0, folders = 0, pictures = 5))
+        assertEquals(GridPlace(folder = 0), placeInGrid(-1, -1, folders = 2, pictures = 0))
+        assertEquals("the list is on its way", GridPlace(button = 0), placeInGrid(-1, -1, folders = 0, pictures = null))
+    }
+
     @Test fun `grid moves by rows and keeps the column`() {
         assertEquals(8, moveInGrid(2, 100, RemoteKey.Down, 0))
         assertEquals(2, moveInGrid(8, 100, RemoteKey.Up, 0))

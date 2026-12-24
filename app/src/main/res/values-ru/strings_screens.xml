@@ -2,6 +2,7 @@
 <!-- main screen, folders, grid, sign-in, settings -->
 <resources>
     <!-- main screen -->
+    <string name="header_folders">Папки</string>
     <string name="header_voice">Голосом</string>
     <string name="header_favorites">Избранное</string>
     <string name="header_frame">Фоторамка</string>
@@ -28,6 +29,19 @@
     <string name="back">Назад</string>
 
     <!-- folders and grid -->
+    <string name="hint_as_films">смотреть как кино</string>
+    <string name="hint_pictures">открыть снимки</string>
+    <string name="hint_deeper">папки внутри</string>
+    <string name="hint_hold">Держать OK</string>
+    <string name="hint_like">в избранное</string>
+    <string name="hint_unlike">убрать из избранного</string>
+    <string name="heart_photo">Фото теперь в избранном</string>
+    <string name="heart_video">Видео теперь в избранном</string>
+    <string name="heart_folder">Папка теперь в избранном</string>
+    <string name="heart_off">Убрано из избранного</string>
+    <string name="part_folders">Папки, %1$s</string>
+    <string name="part_items">Фото и видео, %1$s</string>
+    <string name="place_of">%1$s из %2$s</string>
     <string name="row_all">Всё вместе</string>
     <string name="row_loose">Снимки без папки</string>
     <string name="folder_failed">Не получилось открыть папку</string>
@@ -41,7 +55,7 @@
     <string name="album_empty">Здесь пусто</string>
     <string name="album_empty_hint">В этой папке нет фото и видео.</string>
     <string name="favorites_empty">В избранном пока пусто</string>
-    <string name="favorites_empty_hint">Во время просмотра нажми вниз два раза и выбери «В избранное».</string>
+    <string name="favorites_empty_hint">Выбери фото, видео или папку и подержи OK.</string>
     <plurals name="photos_count">
         <item quantity="one">%1$s фото</item>
         <item quantity="few">%1$s фото</item>

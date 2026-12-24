@@ -35,6 +35,7 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.media.FamilyPlayer
+import io.github.nindzyago.torrentofamily.ui.LocalHearts
 import io.github.nindzyago.torrentofamily.ui.LocalServices
 import io.github.nindzyago.torrentofamily.ui.Nav
 import io.github.nindzyago.torrentofamily.ui.Palette
@@ -51,6 +52,7 @@ private const val CAPTIONS_MS = 3_000L
 @Composable
 fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
     val services = LocalServices.current
+    val hearts = LocalHearts.current
     val app = LocalContext.current.applicationContext
     val left by rememberUpdatedState(onLeft)
     val go by rememberUpdatedState(nav)
@@ -119,6 +121,7 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
             true
         },
         modifier = Modifier.background(Palette.Bg),
+        onHold = { v.item?.let { hearts.toggle(it) } ?: false },
     ) {
         VideoLayer(v)
         if (!v.front) {

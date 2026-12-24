@@ -196,7 +196,7 @@ internal object CoreJson {
         return hits
     }
 
-    private fun nodes(p: JsonPull): List<Node> {
+    fun nodes(p: JsonPull): List<Node> {
         val out = ArrayList<Node>()
         p.open('[')
         while (p.more()) out += node(p)
@@ -279,4 +279,15 @@ internal object CoreJson {
         .put("x", item.proxy)
         .put("t", item.poster)
         .apply { if (item.parts.isNotEmpty()) put("v", JSONArray(item.parts)) }
+
+    fun write(node: Node): JSONObject = JSONObject()
+        .put("p", node.path)
+        .put("n", node.title)
+        .put("d", node.subtitle)
+        .put("y", node.year)
+        .put("ph", node.photos)
+        .put("vi", node.videos)
+        .put("lib", node.isLibrary)
+        .put("kids", node.hasFolders)
+        .put("f", JSONArray(node.frames.map(::write)))
 }

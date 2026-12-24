@@ -70,4 +70,38 @@ class BackStackTest {
         assertEquals(1 to 2, rows[1].node.photos to rows[1].node.videos)
         assertEquals("/Media/S/T", rows[2].key)
     }
+
+    @Test
+    fun `the whole archive is a list of folders only`() {
+        val page = FolderPage(Node("/Media", "Media"), listOf(Node("/Media/S", "S")), listOf(MediaItem("/Media/a.jpg", "a.jpg", Kind.Photo, 1, 1)))
+        assertEquals(emptyList<FolderRow>(), folderRows(ARCHIVE, null))
+        assertEquals(listOf(FolderRow.Kind.Loose, FolderRow.Kind.Folder), folderRows(ARCHIVE, page).map { it.kind })
+    }
+
+    @Test
+    fun `films inside a folder are its folders and what lies beside them`() {
+        val photo = MediaItem("/Media/S/a.jpg", "a.jpg", Kind.Photo, 1, 1)
+        val page = FolderPage(Node("/Media/S", "S", hasFolders = true), listOf(Node("/Media/S/T", "T")), listOf(photo))
+        val films = filmsInside(page)
+        assertEquals(listOf(FolderRow.Kind.Folder, FolderRow.Kind.Loose), films.map { it.kind })
+        assertEquals(listOf(photo), films[1].items)
+        assertEquals("no way round in a circle", false, films[1].node.opensFolders)
+        assertEquals(emptyList<FolderRow>(), filmsInside(null))
+    }
+
+    @Test
+    fun `a folder with folders opens as films and an album as pictures`() {
+        assertEquals(Screen.Inside("/Media/S"), screenOf(Node("/Media/S", "S", hasFolders = true)))
+        assertEquals(Screen.Grid("/Media/S", "S"), screenOf(Node("/Media/S", "S")))
+        assertEquals(Screen.Grid("/Media/L", "L"), screenOf(Node("/Media/L", "L", hasFolders = true, isLibrary = true)))
+    }
+
+    @Test
+    fun `a look inside fills in what the walk has not counted yet`() {
+        val photo = MediaItem("/Media/S/a.jpg", "a.jpg", Kind.Photo, 1, 1)
+        val blank = Node("/Media/S", "S", subtitle = "2023")
+        val seen = blank.with(FolderPage(Node("/Media/S", "other", photos = 1, videos = 0, hasFolders = true), emptyList(), listOf(photo)))
+        assertEquals(Node("/Media/S", "S", "2023", photos = 1, videos = 0, hasFolders = true, frames = listOf(photo)), seen)
+        assertEquals(blank, blank.with(null))
+    }
 }

@@ -54,6 +54,16 @@ class CoreJsonTest {
     }
 
     @Test
+    fun `favourite folders survive writing and reading`() {
+        val photo = MediaItem("/Media/S/a \"b\".jpg", "a \"b\".jpg", Kind.Photo, 5, 6)
+        val folders = listOf(
+            Node("/Media/S", "S", "2023", 2023, 3, 4, hasFolders = true, frames = listOf(photo)),
+            Node("/Media/L.fcpbundle", "L", isLibrary = true),
+        )
+        assertEquals(folders, Favorites.decodeFolders(Favorites.encodeFolders(folders)))
+    }
+
+    @Test
     fun `favourites survive writing and reading`() {
         val items = listOf(
             MediaItem("/Media/Дача/Клип \"1\".mov", "Клип \"1\".mov", Kind.Video, 5_000_000_000, 1_700_000_000, "/Media/p.lrf", "/Media/p.thm"),

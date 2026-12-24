@@ -30,7 +30,10 @@ sealed interface ViewSource {
 sealed interface Screen {
     data object Setup : Screen
     data object Cinema : Screen
+    /** The catalogue at a folder; an empty path is the whole archive. */
     data class Folders(val path: String) : Screen
+    /** The folders inside a folder, each of them as a film of the main screen. */
+    data class Inside(val path: String) : Screen
     data class Grid(val path: String, val title: String) : Screen
     data object FavoritesGrid : Screen
     data object Settings : Screen

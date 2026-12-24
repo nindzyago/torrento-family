@@ -60,6 +60,8 @@ internal object Palette {
     val AccentDim = Color(0x665CB8FF)
     /** Text and icons on an accent fill: light ones would be 1.9:1 there. */
     val OnAccent = Color(0xFF0B0C10)
+    /** The heart of the favourites, nothing else. */
+    val Heart = Color(0xFFFF6B88)
     val Good = Color(0xFF3DDC97)
     val Warn = Color(0xFFFFB547)
 }
@@ -158,14 +160,14 @@ internal fun TvButton(
  * [focused] says whether the highlight is on it.
  */
 @Composable
-internal fun Pill(text: String, focused: Boolean, modifier: Modifier = Modifier, icon: Icon? = null) {
+internal fun Pill(text: String, focused: Boolean, modifier: Modifier = Modifier, icon: Icon? = null, sides: Dp = 18.dp) {
     val content = if (focused) Palette.OnAccent else Palette.Text
     Row(
         modifier
             .height(36.dp)
             .then(if (focused) Modifier.graphicsLayer { scaleX = FocusScale; scaleY = FocusScale } else Modifier)
             .background(if (focused) Palette.Accent else Palette.Glass, RoundedCornerShape(50))
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = sides),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -185,6 +187,7 @@ internal fun PictureTile(
     item: MediaItem?,
     focused: Boolean,
     modifier: Modifier = Modifier,
+    liked: Boolean = item != null && item.path in LocalLiked.current,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     Box(
@@ -212,6 +215,7 @@ internal fun PictureTile(
                 if (item.isVideo) VideoMark(Modifier.align(Alignment.BottomEnd).padding(6.dp))
             }
             content()
+            if (liked) HeartMark(Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
     }
 }

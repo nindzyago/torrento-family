@@ -40,6 +40,7 @@ internal class BackStack(root: Screen) : Nav {
             Screen.Cinema -> CinemaState()
             Screen.Settings -> SettingsState()
             is Screen.Folders -> FoldersState()
+            is Screen.Inside -> InsideState()
             is Screen.Grid, Screen.FavoritesGrid -> GridState()
             else -> null
         }
@@ -89,13 +90,16 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
     LaunchedEffect(signedIn) {
         if (!signedIn) stack.reset(Screen.Setup) else if (stack.top.screen == Screen.Setup) stack.reset(Screen.Cinema)
     }
-    CompositionLocalProvider(LocalServices provides services) {
+    val hearts = remember(services) { Hearts(services.favorites) }
+    val liked by services.favorites.paths.collectAsState()
+    CompositionLocalProvider(LocalServices provides services, LocalHearts provides hearts, LocalLiked provides liked) {
         MaterialTheme(colorScheme = darkColorScheme(primary = Palette.Accent, background = Palette.Bg, surface = Palette.Surface)) {
             // screens handle Back as a key; this is for boxes and remotes that send it in another way
             BackHandler { stack.back() }
             Box(Modifier.fillMaxSize().background(Palette.Bg)) {
                 val place = stack.top
                 if (signedIn || place.screen == Screen.Setup) key(place.id) { OpenScreen(place, stack) }
+                HeartNote(hearts)
             }
         }
     }
@@ -107,6 +111,7 @@ private fun OpenScreen(place: BackStack.Place, stack: BackStack) {
         Screen.Setup -> SetupScreen(onDone = { stack.reset(Screen.Cinema) }, onCancel = stack::back)
         Screen.Cinema -> CinemaScreen(place.state as CinemaState, stack)
         is Screen.Folders -> FoldersScreen(screen.path, place.state as FoldersState, stack)
+        is Screen.Inside -> InsideScreen(screen.path, place.state as InsideState, stack)
         is Screen.Grid -> GridScreen(screen, place.state as GridState, stack)
         Screen.FavoritesGrid -> FavoritesScreen(place.state as GridState, stack)
         Screen.Settings -> SettingsScreen(place.state as SettingsState, stack)
