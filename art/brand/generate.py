@@ -1,4 +1,4 @@
-"""Torrento Family brand: the ring of 12 pieces (9 done) of the Torrento apps with a house with a heart, in sky blue.
+"""Torrento Family brand: the ring of 12 pieces (9 done) of the Torrento apps with a house with a heart, in lilac.
 
 Writes art/brand/*.svg and the vector drawables of the app, all text as outlines. Needs nothing but Python 3:
 a small reader of variable TrueType fonts stands in for fontTools. The font is Space Grotesk (OFL 1.1), not kept here:
@@ -11,8 +11,8 @@ import os
 import struct
 import sys
 
-BG, FG, DIM, DIM_LIGHT, SKY = '#0B0C10', '#F2F3F5', '#2A2E38', '#C9CDD4', '#5CB8FF'
-SKY_LIGHT = '#1274B8'  # on white the light sky would be unreadable
+BG, FG, DIM, DIM_LIGHT, LILAC = '#0B0C10', '#F2F3F5', '#2A2E38', '#C9CDD4', '#C29BFF'
+LILAC_LIGHT = '#8347CF'  # on white the light lilac would be unreadable
 NAME = 'Torrento Family'
 HOUSE = ('M-2.6 -17.4Q0 -19.4 2.6 -17.4L16.2 -6.9Q18 -5.5 18 -3.2V13.5Q18 17 14.5 17H-14.5Q-18 17 -18 13.5V-3.2'
          'Q-18 -5.5 -16.2 -6.9ZM0 11.37L7.04 4.33A4.98 4.98 0 0 0 0 -2.71A4.98 4.98 0 0 0 -7.04 4.33Z')
@@ -279,7 +279,7 @@ def pieces():
 
 def mark(light=False):
     done, rest = pieces()
-    return (f'<path d="{done}" fill="{SKY_LIGHT if light else SKY}"/><path d="{rest}" fill="{DIM_LIGHT if light else DIM}"/>'
+    return (f'<path d="{done}" fill="{LILAC_LIGHT if light else LILAC}"/><path d="{rest}" fill="{DIM_LIGHT if light else DIM}"/>'
             f'<path transform="translate(50 50)" d="{HOUSE}" fill="{BG if light else FG}"/>')
 
 
@@ -301,7 +301,7 @@ def words(bold, regular):
 def lockup(w, light=False):
     first, second, width = w
     return svg(width, 100, mark(light) + f'<path d="{first}" fill="{BG if light else FG}"/>'
-                                         f'<path d="{second}" fill="{SKY_LIGHT if light else SKY}"/>')
+                                         f'<path d="{second}" fill="{LILAC_LIGHT if light else LILAC}"/>')
 
 
 def banner(bold, regular):
@@ -310,11 +310,11 @@ def banner(bold, regular):
     first, _ = text_path(bold, 'torrento', 40, x0 + m + 20, 86, -0.4)
     second, _ = text_path(regular, 'family', 32, x0 + m + 21, 120)
     return svg(320, 180,
-               f'<defs><radialGradient id="g" cx=".22" cy=".5" r=".6"><stop offset="0" stop-color="{SKY}" stop-opacity=".20"/>'
-               f'<stop offset="1" stop-color="{SKY}" stop-opacity="0"/></radialGradient></defs>'
+               f'<defs><radialGradient id="g" cx=".22" cy=".5" r=".6"><stop offset="0" stop-color="{LILAC}" stop-opacity=".20"/>'
+               f'<stop offset="1" stop-color="{LILAC}" stop-opacity="0"/></radialGradient></defs>'
                f'<rect width="320" height="180" fill="{BG}"/><rect width="320" height="180" fill="url(#g)"/>'
                f'<g transform="translate({x0} {y0}) scale({m / 100})">{mark()}</g>'
-               f'<path d="{first}" fill="{FG}"/><path d="{second}" fill="{SKY}"/>')
+               f'<path d="{first}" fill="{FG}"/><path d="{second}" fill="{LILAC}"/>')
 
 
 def vector(comment, dp, box, body):
@@ -333,7 +333,7 @@ def vmark(x=0.0, y=0.0, scale=1.0):
     done, rest = pieces()
     group = lambda tx, ty, s, body: (f'    <group\n        android:scaleX="{s:g}"\n        android:scaleY="{s:g}"\n'
                                      f'        android:translateX="{tx:g}"\n        android:translateY="{ty:g}">\n{body}    </group>\n')
-    return (group(x, y, scale, vpath(done, SKY) + vpath(rest, DIM)) +
+    return (group(x, y, scale, vpath(done, LILAC) + vpath(rest, DIM)) +
             group(x + 50 * scale, y + 50 * scale, scale, vpath(HOUSE, FG)))
 
 
@@ -350,7 +350,7 @@ def main(root, font_path):
         f'{art}/torrento-family-lockup-light.svg': lockup(w, True),
         f'{art}/torrento-family-banner.svg': banner(bold, regular),
         f'{res}/logo_lockup.xml': vector('The sign and the name in one line.', (w[2] * 0.32, 32), (w[2], 100),
-                                         vmark() + vpath(w[0], FG) + vpath(w[1], SKY)),
+                                         vmark() + vpath(w[0], FG) + vpath(w[1], LILAC)),
         # the launcher may cut everything outside a circle of 66 of 108
         f'{res}/ic_launcher_foreground.xml': vector('The sign inside the safe zone of an adaptive icon.', (108, 108), (108, 108),
                                                     vmark(54 - 34, 54 - 34, 0.68)),

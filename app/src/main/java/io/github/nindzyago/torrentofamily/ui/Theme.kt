@@ -54,7 +54,7 @@ import io.github.nindzyago.torrentofamily.media.Loading
 import io.github.nindzyago.torrentofamily.media.NasTile
 import kotlinx.coroutines.delay
 
-/** Palette of Torrento Drive with the family's accent, sky; green and yellow only for the state of the NAS. */
+/** Palette of Torrento Drive with the family's accent, lilac; green and yellow only for the state of the NAS. */
 internal object Palette {
     val Bg = Color(0xFF0B0C10)
     val Surface = Color(0xE6181A20)
@@ -63,10 +63,10 @@ internal object Palette {
     val Glass = Color(0x1FFFFFFF)
     val Text = Color(0xFFF2F3F5)
     val Muted = Color(0xFFA3A8B2)
-    val Accent = Color(0xFF5CB8FF)
-    val AccentSoft = Color(0xFF8BCDFF)
-    val AccentDim = Color(0x665CB8FF)
-    /** Text and icons on an accent fill: light ones would be 1.9:1 there. */
+    val Accent = Color(0xFFC29BFF)
+    val AccentSoft = Color(0xFFD9C2FF)
+    val AccentDim = Color(0x66C29BFF)
+    /** Text and icons on an accent fill: light ones would be 2:1 there. */
     val OnAccent = Color(0xFF0B0C10)
     /** The heart of the favourites, nothing else. */
     val Heart = Color(0xFFFF6B88)
