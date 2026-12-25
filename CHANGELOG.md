@@ -2,6 +2,11 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.7.2
+
+- **Pink instead of lilac**: the logo, the icon, the banner, the frame around what is chosen and the buttons under the
+  cursor. The hearts of the favourites are of the same colour now.
+
 ## 0.7.1
 
 - **A new colour, lilac**, instead of sky blue: the logo, the icon, the banner, the frame around what is chosen and the

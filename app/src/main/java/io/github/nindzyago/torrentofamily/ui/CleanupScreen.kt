@@ -265,7 +265,7 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
             pictures == null -> EmptyPlaces()
             sorting.all.isEmpty() -> Message(stringResource(R.string.clean_nothing), "", null, false)
             halves -> {
-                HalfTitle(stringResource(R.string.clean_keep, grouped(sorting.keep.size)), Icon.HeartFilled, Palette.Heart, ScreenGutter)
+                HalfTitle(stringResource(R.string.clean_keep, grouped(sorting.keep.size)), Icon.HeartFilled, Palette.Accent, ScreenGutter)
                 HalfTitle(stringResource(if (delete) R.string.clean_drop_delete else R.string.clean_drop, grouped(sorting.drop.size)), mark, Palette.Muted, 492.dp)
                 Box(Modifier.offset(480.dp, 100.dp).width(1.dp).fillMaxHeight().background(Palette.Glass))
                 Half(sorting.keep, spot.keepAt, button < 0 && !spot.drop, Modifier.offset(38.dp, 128.dp).width(440.dp).fillMaxHeight(), null)

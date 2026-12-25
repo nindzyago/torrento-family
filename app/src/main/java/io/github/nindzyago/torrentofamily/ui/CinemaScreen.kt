@@ -325,7 +325,7 @@ private fun Films(
         val filmLiked = film != null && page.loose == null && film.path in liked
         Row(Modifier.offset(ScreenGutter, 362.dp).width(864.dp), verticalAlignment = Alignment.CenterVertically) {
             if (filmLiked) {
-                TvIcon(Icon.HeartFilled, Palette.Heart, 18.dp)
+                TvIcon(Icon.HeartFilled, Palette.Accent, 18.dp)
                 Spacer(Modifier.width(8.dp))
             }
             Text(about, fontSize = 18.sp, color = Color(0xFFE6E8EE), maxLines = 1, overflow = TextOverflow.Ellipsis)

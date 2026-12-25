@@ -272,7 +272,7 @@ private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier)
                     fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (r.kind == FolderRow.Kind.Folder && r.node.path in liked) {
-                    TvIcon(Icon.HeartFilled, if (focused) Palette.OnAccent else Palette.Heart, 14.dp)
+                    TvIcon(Icon.HeartFilled, if (focused) Palette.OnAccent else Palette.Accent, 14.dp)
                     Spacer(Modifier.width(6.dp))
                 }
                 if (r.kind == FolderRow.Kind.Folder && r.node.opensFolders) TvIcon(Icon.ChevronRight, sign, 16.dp)

@@ -40,7 +40,7 @@ import kotlinx.coroutines.delay
 
 /** Holding OK puts a heart on what is highlighted, or takes it off, and says so in the middle of the screen. */
 internal class Hearts(private val services: Services) {
-    class Note(val text: Int, val icon: Icon, val color: Color = Palette.Heart) {
+    class Note(val text: Int, val icon: Icon) {
         constructor(text: Int, on: Boolean) : this(text, if (on) Icon.HeartFilled else Icon.Heart)
     }
 
@@ -60,7 +60,7 @@ internal class Hearts(private val services: Services) {
     }
 
     fun say(text: Int, icon: Icon = Icon.HeartFilled) {
-        note = Note(text, icon, if (icon == Icon.HeartFilled) Palette.Heart else Palette.Accent)
+        note = Note(text, icon)
     }
 }
 
@@ -89,7 +89,7 @@ internal fun BoxScope.HeartNote(hearts: Hearts) {
                 .background(Color(0xF2262A36), RoundedCornerShape(24.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).padding(horizontal = 32.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TvIcon(note.icon, note.color, 72.dp)
+            TvIcon(note.icon, Palette.Accent, 72.dp)
             Spacer(Modifier.height(10.dp))
             Text(stringResource(note.text), fontSize = Type.Title, fontWeight = FontWeight.Medium, color = Palette.Text, maxLines = 1)
         }
@@ -99,7 +99,7 @@ internal fun BoxScope.HeartNote(hearts: Hearts) {
 /** The mark in the corner of a tile. */
 @Composable
 internal fun HeartMark(modifier: Modifier = Modifier) {
-    Box(modifier.background(Color(0xD90B0C10), CircleShape).padding(4.dp)) { TvIcon(Icon.HeartFilled, Palette.Heart, 12.dp) }
+    Box(modifier.background(Color(0xD90B0C10), CircleShape).padding(4.dp)) { TvIcon(Icon.HeartFilled, Palette.Accent, 12.dp) }
 }
 
 private const val NOTE_MS = 1_600L
