@@ -38,7 +38,8 @@ Windows и другие приставки пока не пробовали: е�
 который раздаёт папки по SMB 2 или 3.
 
 1. На телевизоре открой Google Play (на Fire TV это Amazon Appstore) и поставь **Downloader** от AFTVnews.
-2. В Downloader введи этот адрес и нажми **Go**:
+2. В Downloader введи код **`7841531`** и нажми **Go**. Код всегда ведёт на последнюю версию. Вместо него можно ввести
+   адрес целиком:
 
    ```
    https://github.com/nindzyago/torrento-family/releases/latest/download/torrento-family.apk

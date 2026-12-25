@@ -38,7 +38,8 @@ You need an Android TV / Google TV device with Android 9 or newer (32 or 64-bit 
 shares folders over SMB 2 or 3.
 
 1. On the TV open Google Play (the Amazon Appstore on Fire TV) and install **Downloader** by AFTVnews.
-2. In Downloader enter this address and press **Go**:
+2. In Downloader type the code **`7841531`** and press **Go**. It always leads to the newest version. The full address does
+   the same:
 
    ```
    https://github.com/nindzyago/torrento-family/releases/latest/download/torrento-family.apk
