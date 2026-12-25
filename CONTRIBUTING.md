@@ -61,7 +61,8 @@ adb shell am start -n io.github.nindzyago.torrentofamily.debug/io.github.nindzya
 
 - **The archive is somebody's memories.** The only thing that may change it is `Fs::remove`, only for files the user
   has hidden before (and notes of editors and light copies that belonged to them), and only after a question. Do not add another way to write, move or delete.
-- **No servers of ours.** The app talks to the user's own storage and to nobody else: no statistics, no crash reports.
+- **No servers of ours.** The app talks to the user's own storage, and to GitHub only to look for a new version and to download it, which
+  can be turned off: no statistics, no crash reports.
 - **Everything works with a D-pad.** Try it with the remote, not only with a mouse.
 - **It has to run on a box with 2 GB of memory.** Big lists and pictures are the usual trouble.
 - **Every text in two languages**: `app/src/main/res/values` (English) and `values-ru` (Russian).

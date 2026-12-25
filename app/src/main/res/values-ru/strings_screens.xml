@@ -274,6 +274,7 @@
     <string name="update_loading_hint">Можно дальше смотреть фото: когда всё скачается, Android спросит про установку.</string>
     <string name="update_asking">Android спрашивает про обновление</string>
     <string name="update_asking_hint">Разреши установку, потом открой приложение снова.</string>
+    <string name="update_ask_again">Спросить ещё раз</string>
     <string name="update_failed">Обновить не получилось</string>
     <string name="update_failed_hint">Проверь, есть ли на приставке интернет и свободное место, и попробуй ещё раз. Эта версия работает как раньше.</string>
     <string name="update_automatic">Сообщать о новых версиях</string>

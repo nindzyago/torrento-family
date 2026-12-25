@@ -30,7 +30,8 @@ internal fun UpdateScreen(nav: Nav) {
         )
         state.asking -> Question(
             stringResource(R.string.update_asking), stringResource(R.string.update_asking_hint),
-            listOf(Question.Answer(stringResource(R.string.back), press = nav::back)), back = nav::back,
+            listOf(Question.Answer(stringResource(R.string.update_ask_again), press = updates::ask), Question.Answer(stringResource(R.string.back), press = nav::back)),
+            back = nav::back,
         )
         state.failed -> Question(
             stringResource(R.string.update_failed), stringResource(R.string.update_failed_hint),

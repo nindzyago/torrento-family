@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +53,10 @@ class Updates(private val context: Context, private val scope: CoroutineScope) {
     @Volatile private var source: String? = if (context.packageName == RELEASED_ID) LATEST else null
     @Volatile private var looked = 0L
     @Volatile private var job: Job? = null
+    /** Android's question about the APK, for as long as it has no answer. */
+    private var question: Intent? = null
+    private var session = -1
+    private var onScreen = false
 
     /** Whether this build can be updated at all. */
     val possible get() = source != null
@@ -73,16 +76,30 @@ class Updates(private val context: Context, private val scope: CoroutineScope) {
 
     /** The app is on the screen (again). */
     fun start() {
-        // the question of Android was closed in a way it did not tell us about
-        if (_state.value.asking) scope.launch {
-            delay(ANSWER_MS)
-            _state.update { it.copy(asking = false) }
-        }
         val now = SystemClock.elapsedRealtime()
         if (!possible || !_automatic.value || (looked != 0L && now - looked < PAUSE_MS)) return
         looked = now
         // after a failure the next start of the app tries again
         scope.launch { if (check() == null) looked = 0 }
+    }
+
+    /** Android lets only an app on the screen ask: a question that came while it was not there is asked when it is back. Main thread. */
+    fun onScreen(on: Boolean) {
+        onScreen = on
+        if (on && waiting) ask()
+    }
+
+    /** The question has come, and nobody has seen it yet. */
+    private var waiting = false
+
+    /** Shows the question of Android, also once more: some versions close it without telling us. Main thread. */
+    fun ask() {
+        val intent = question
+        val there = intent != null && runCatching { context.packageManager.packageInstaller.getSessionInfo(session) }.getOrNull() != null
+        waiting = false
+        if (there && runCatching { context.startActivity(intent) }.isSuccess) return
+        question = null
+        _state.update { it.copy(asking = false, failed = there) }
     }
 
     fun test(address: String) {
@@ -179,16 +196,19 @@ class Updates(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** What Android says about the APK it was given. After a success this process is gone. */
+    /** What Android says about the APK it was given. After a success this process is gone. Main thread. */
     internal fun answered(answer: Intent) {
         val status = answer.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val question = if (Build.VERSION.SDK_INT >= 33) answer.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else answer.getParcelableExtra(Intent.EXTRA_INTENT)
-            val shown = question != null && runCatching { context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-            if (!shown) _state.update { it.copy(asking = false, failed = true) }
+            this.question = question?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            session = answer.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            if (onScreen) ask() else waiting = true
             return
         }
+        question = null
+        waiting = false
         Log.i(TAG, "installer: $status ${answer.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
         // a "no" to Android is not a failure
         val refused = status == PackageInstaller.STATUS_SUCCESS || status == PackageInstaller.STATUS_FAILURE_ABORTED
@@ -203,7 +223,6 @@ class Updates(private val context: Context, private val scope: CoroutineScope) {
         private const val SKIPPED = "skipped"
         /** The app may stay open for weeks. */
         private const val PAUSE_MS = 12 * 60 * 60 * 1000L
-        private const val ANSWER_MS = 15_000L
 
         private fun open(address: String): URLConnection = URL(address).openConnection().apply {
             connectTimeout = 15_000

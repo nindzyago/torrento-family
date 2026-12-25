@@ -37,6 +37,16 @@ class MainActivity : ComponentActivity() {
         app.updates.start()
     }
 
+    override fun onResume() {
+        super.onResume()
+        app.updates.onScreen(true)
+    }
+
+    override fun onPause() {
+        app.updates.onScreen(false)
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         take(intent)

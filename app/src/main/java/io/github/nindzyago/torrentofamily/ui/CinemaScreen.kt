@@ -136,8 +136,10 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     // nothing of the chosen kind in the whole archive: the switch must stay within reach
     if (pages.isEmpty()) return NoFilms(state, library, nav, if (library.films.isEmpty() && library.sections.isEmpty()) Show.All else show)
     val whole = { node: Node -> library.films.firstOrNull { it.path == node.path } ?: library.sections.firstOrNull { it.path == node.path } ?: node }
-    val update by LocalServices.current.updates.state.collectAsState()
-    val offered = update.release != null && !update.skipped
+    val updates = LocalServices.current.updates
+    val update by updates.state.collectAsState()
+    val reminds by updates.automatic.collectAsState()
+    val offered = reminds && update.release != null && !update.skipped
     val buttons = remember(switch, offered) { headerButtons(switch, offered) }
     // one source may be away while the others are there
     val connection = library.connection(state.spot.key.orEmpty())
@@ -433,19 +435,22 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
 private fun BoxScope.Header(selected: Int, buttons: List<HeaderButton>, connection: Connection, show: Show?) {
     // a small button that says its name leaves no room for this one's
     val roomy = show == null && (buttons.getOrNull(selected) as? HeaderButton.Go)?.pill?.small != true
+    // one more button fits when all of them move closer together
+    val tight = HeaderButton.Update in buttons
+    val sides = if (tight) 11.dp else 14.dp
     Row(
         Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = ScreenGutter, end = ScreenGutter, top = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 10.dp),
     ) {
         Logo(32.dp)
         Spacer(Modifier.weight(1f))
         buttons.forEachIndexed { i, button ->
             val lit = i == selected
             when (button) {
-                is HeaderButton.Go -> Pill(if (show == null && !button.pill.small || lit) stringResource(button.pill.label) else null, lit, icon = button.pill.icon, sides = 14.dp)
-                is HeaderButton.Only -> Pill(stringResource(button.show.label), lit, Modifier.padding(start = if (button.show.ordinal == 0) 14.dp else 0.dp), sides = 14.dp, selected = button.show == show)
-                HeaderButton.Update -> Pill(if (roomy || lit) stringResource(R.string.update_button) else null, lit, icon = Icon.Download, sides = 14.dp, sign = Palette.Accent)
+                is HeaderButton.Go -> Pill(if (show == null && !button.pill.small || lit) stringResource(button.pill.label) else null, lit, icon = button.pill.icon, sides = sides)
+                is HeaderButton.Only -> Pill(stringResource(button.show.label), lit, Modifier.padding(start = if (button.show.ordinal == 0) 14.dp else 0.dp), sides = sides, selected = button.show == show)
+                HeaderButton.Update -> Pill(if (roomy || lit) stringResource(R.string.update_button) else null, lit, icon = Icon.Download, sides = sides, sign = Palette.Accent)
             }
         }
     }
