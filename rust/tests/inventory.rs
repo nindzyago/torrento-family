@@ -217,36 +217,36 @@ fn finds_films_and_folders() {
 #[test]
 fn a_folder_with_nothing_to_see_is_not_a_folder_inside() {
     let m = Mem::new(&[
-        ("/Media/Поездки/Куба/Camera/IMG_1.jpg", 9),
-        ("/Media/Поездки/Куба/Camera/thumbnails/index.dat", 9),
-        ("/Media/Поездки/Куба/Raw/2023/a.txt", 9),
+        ("/Media/Поездки/Море/Camera/IMG_1.jpg", 9),
+        ("/Media/Поездки/Море/Camera/thumbnails/index.dat", 9),
+        ("/Media/Поездки/Море/Raw/2023/a.txt", 9),
         ("/Media/Поездки/Мини/IMG_3.jpg", 9),
-        ("/Media/Поездки/Куба/Raw/2023/b/IMG_2.jpg", 9),
+        ("/Media/Поездки/Море/Raw/2023/b/IMG_2.jpg", 9),
     ]);
     // as long as a link, but it leads nowhere: shown as a picture
     m.link("/Media/Поездки/Мини/ещё/IMG_4.jpg", "beside.jpg");
     let l = library(&m, None);
     l.refresh(&|_, _| {}).unwrap();
     let kids = |p: &str| page(l.folder_json(p, false)).unwrap()["node"]["kids"].as_bool().unwrap_or(false);
-    assert!(!kids("/Media/Поездки/Куба/Camera"), "only a folder without pictures");
-    assert!(kids("/Media/Поездки/Куба"));
+    assert!(!kids("/Media/Поездки/Море/Camera"), "only a folder without pictures");
+    assert!(kids("/Media/Поездки/Море"));
     assert!(kids("/Media/Поездки/Мини"));
-    assert!(kids("/Media/Поездки/Куба/Raw"), "the pictures are two folders deeper");
+    assert!(kids("/Media/Поездки/Море/Raw"), "the pictures are two folders deeper");
     let root = page(l.folder_json("/Media", false)).unwrap();
     assert_eq!((root["node"]["ph"].as_i64(), names(&root["kids"])), (Some(-1), vec!["Поездки"]));
 }
 
 #[test]
 fn an_album_has_enough_pictures_of_either_kind() {
-    let photos: Vec<String> = (0..20).map(|i| format!("/Media/Поездки/Куба/P_{i}.jpg")).collect();
-    let videos: Vec<String> = (0..20).map(|i| format!("/Media/Поездки/Куба/V_{i}.mp4")).collect();
+    let photos: Vec<String> = (0..20).map(|i| format!("/Media/Поездки/Море/P_{i}.jpg")).collect();
+    let videos: Vec<String> = (0..20).map(|i| format!("/Media/Поездки/Море/V_{i}.mp4")).collect();
     let mut all: Vec<(&str, u64)> = photos.iter().chain(&videos).map(|p| (p.as_str(), 3 << 20)).collect();
     all.push(("/Media/Поездки/Фото/P_1.jpg", 9));
     let l = library(&Mem::new(&all), None);
     l.refresh(QUIET).unwrap();
     let node = |p: &str| page(l.folder_json(p, false)).unwrap()["node"].clone();
-    let cuba = node("/Media/Поездки/Куба");
-    let (f, o) = (names(&cuba["f"]), names(&cuba["o"]));
+    let sea = node("/Media/Поездки/Море");
+    let (f, o) = (names(&sea["f"]), names(&sea["o"]));
     let both: Vec<&str> = f.iter().chain(&o).copied().collect();
     let count = |c: char| both.iter().filter(|n| n.starts_with(c)).count();
     assert_eq!((f.len(), count('P'), count('V')), (7, 7, 7), "{both:?}");

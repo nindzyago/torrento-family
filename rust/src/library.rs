@@ -962,7 +962,7 @@ impl Library {
                 }
                 continue;
             }
-            // "Egypt/Egypt 2023, Egypt 2025" and "2024/2024-03 Egypt" are shelves, not trips
+            // "Norway/Norway 2023, Norway 2025" and "2024/2024-03 Norway" are shelves, not trips
             let shelf = names::year(&child.name).is_none() || !names::year_and_words(&child.name);
             if shelf && !kinds::is_library(&child.name) {
                 let Some(inside) = inside else {
