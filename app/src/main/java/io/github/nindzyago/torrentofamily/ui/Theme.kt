@@ -167,7 +167,7 @@ internal fun TvButton(
  * icon is seen.
  */
 @Composable
-internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier, icon: Icon? = null, sides: Dp = 18.dp, selected: Boolean = false) {
+internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier, icon: Icon? = null, sides: Dp = 18.dp, selected: Boolean = false, sign: Color? = null) {
     val content = if (focused) Palette.OnAccent else if (selected) Palette.Bg else Palette.Text
     Row(
         modifier
@@ -178,7 +178,7 @@ internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            TvIcon(icon, content, 16.dp)
+            TvIcon(icon, if (focused || sign == null) content else sign, 16.dp)
             if (text != null) Spacer(Modifier.width(8.dp))
         }
         if (text != null) Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = content, maxLines = 1, softWrap = false)

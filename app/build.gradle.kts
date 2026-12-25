@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.nindzyago.torrentofamily"
         minSdk = 28
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.7.2"
+        versionCode = 10
+        versionName = "0.7.3"
         // the core is built for these two only; the FFmpeg decoder would bring x86 along
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }

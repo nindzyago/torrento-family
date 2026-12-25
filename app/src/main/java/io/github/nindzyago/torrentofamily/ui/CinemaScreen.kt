@@ -99,9 +99,6 @@ private class CinemaPage(val film: Node?, val loose: List<MediaItem>? = null) {
 /** What stands after the pictures of a film. */
 private enum class FilmEnd(val show: Show) { All(Show.All), Photos(Show.Photos), Videos(Show.Videos), Folders(Show.All) }
 
-/** The switch for the whole app comes after the other buttons, so that these keep their numbers without it. */
-private val SwitchAt = HeaderPill.entries.size
-
 /** [small]: only the icon, unless the highlight is on it. */
 private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen, val small: Boolean = false) {
     Folders(R.string.header_folders, Icon.Folder, Screen.Folders(ARCHIVE)),
@@ -111,6 +108,20 @@ private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen
     Frame(R.string.header_frame, Icon.Frame, Screen.Frame, small = true),
     Settings(R.string.header_settings, Icon.Gear, Screen.Settings, small = true),
 }
+
+private sealed interface HeaderButton {
+    data class Go(val pill: HeaderPill) : HeaderButton
+    /** a part of the switch for the whole app */
+    data class Only(val show: Show) : HeaderButton
+    /** there is a new version of the app */
+    data object Update : HeaderButton
+}
+
+private val WaysOut: List<HeaderButton> = HeaderPill.entries.map(HeaderButton::Go)
+
+/** What is not always there comes last, so that the other buttons keep their numbers. */
+private fun headerButtons(switch: Boolean, update: Boolean): List<HeaderButton> =
+    WaysOut + (if (switch) Show.entries.map(HeaderButton::Only) else emptyList()) + if (update) listOf(HeaderButton.Update) else emptyList()
 
 /** The main screen: one trip fills it. Left and right show its other pictures, up and down other trips. */
 @Composable
@@ -125,10 +136,12 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     // nothing of the chosen kind in the whole archive: the switch must stay within reach
     if (pages.isEmpty()) return NoFilms(state, library, nav, if (library.films.isEmpty() && library.sections.isEmpty()) Show.All else show)
     val whole = { node: Node -> library.films.firstOrNull { it.path == node.path } ?: library.sections.firstOrNull { it.path == node.path } ?: node }
-    val pills = if (switch) SwitchAt + Show.entries.size else SwitchAt
+    val update by LocalServices.current.updates.state.collectAsState()
+    val offered = update.release != null && !update.skipped
+    val buttons = remember(switch, offered) { headerButtons(switch, offered) }
     // one source may be away while the others are there
     val connection = library.connection(state.spot.key.orEmpty())
-    Films(state, connection, sections, pages, nav, pills, whole, near = { k, kind -> library.films.near(k, kind) }) { Header(it, connection, if (switch) show else null) }
+    Films(state, connection, sections, pages, nav, buttons, whole, near = { k, kind -> library.films.near(k, kind) }) { Header(it, buttons, connection, if (switch) show else null) }
 }
 
 /** A folder in the same way: each folder in it fills the screen, up and down lead to its neighbours. */
@@ -147,7 +160,7 @@ internal fun InsideScreen(path: String, state: InsideState, nav: Nav) {
     }
     val header: @Composable BoxScope.(Int) -> Unit = { page -> Trail(path, page, pages.size, connection, show) }
     val whole = { node: Node -> folder.page?.folders?.firstOrNull { it.path == node.path } ?: node }
-    if (pages.isNotEmpty()) return Films(state, connection, emptyList(), pages, nav, pills = 0, whole, near = { k, kind -> folder.page?.folders?.near(k, kind) }) { header(it) }
+    if (pages.isNotEmpty()) return Films(state, connection, emptyList(), pages, nav, buttons = emptyList(), whole, near = { k, kind -> folder.page?.folders?.near(k, kind) }) { header(it) }
 
     // still being read, refused, or nothing in it
     val reading = folder.page == null && folder.error == null
@@ -181,7 +194,7 @@ internal fun InsideScreen(path: String, state: InsideState, nav: Nav) {
 }
 
 /**
- * [pills]: buttons in the header, 0 when there are none; [header] gets the highlighted one, or without buttons the page.
+ * [buttons]: what is in the header; [header] gets the highlighted one, or without buttons the page.
  * [whole]: a folder with everything in it, also when only photos or only videos are shown.
  */
 @Composable
@@ -191,13 +204,14 @@ private fun Films(
     sections: List<Node>,
     pages: List<CinemaPage>,
     nav: Nav,
-    pills: Int,
+    buttons: List<HeaderButton>,
     whole: (Node) -> Node,
     /** the film to go to when the one that was highlighted is hidden now, see [near] in Moves.kt */
     near: (String?, Show) -> String? = { _, _ -> null },
     header: @Composable BoxScope.(Int) -> Unit,
 ) {
     val show = LocalShow.current
+    val pills = buttons.size
     // the switch of the whole app is also in the albums: the film may be hidden when they are left
     val key = state.spot.key.let { k -> if (pages.any { it.key == k }) k else near(k, show) ?: k }
     val at = pages.whereIs(key, state.spot.page) { it.key }
@@ -244,11 +258,15 @@ private fun Films(
     }
 
     fun pressHeader(s: CinemaSpot) {
-        val chosen = Show.entries.getOrNull(s.header - SwitchAt)
-        if (chosen == null) return nav.open(HeaderPill.entries[s.header].screen)
-        state.guest = null
-        state.spot = s.copy(frame = 0)
-        settings.show(chosen)
+        when (val button = buttons[s.header]) {
+            is HeaderButton.Go -> nav.open(button.pill.screen)
+            is HeaderButton.Only -> {
+                state.guest = null
+                state.spot = s.copy(frame = 0)
+                settings.show(button.show)
+            }
+            HeaderButton.Update -> nav.open(Screen.Update)
+        }
     }
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
@@ -300,10 +318,11 @@ private fun Films(
         section != null -> section.title + ", " + countsText(section.photos, section.videos)
         else -> ""
     }
-    val label = when {
-        spot.header >= SwitchAt -> stringResource(Show.entries[spot.header - SwitchAt].label)
-        spot.header >= 0 -> stringResource(HeaderPill.entries[spot.header].label)
-        else -> "$title, $about"
+    val label = when (val button = buttons.getOrNull(spot.header)) {
+        is HeaderButton.Go -> stringResource(button.pill.label)
+        is HeaderButton.Only -> stringResource(button.show.label)
+        HeaderButton.Update -> stringResource(R.string.update_button)
+        null -> "$title, $about"
     }
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, onHold = @DontMemoize { onHold() }) {
@@ -411,7 +430,9 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
  * for the whole app ([show] is what it stands on) all other buttons are icons, and the highlighted one says its name.
  */
 @Composable
-private fun BoxScope.Header(selected: Int, connection: Connection, show: Show?) {
+private fun BoxScope.Header(selected: Int, buttons: List<HeaderButton>, connection: Connection, show: Show?) {
+    // a small button that says its name leaves no room for this one's
+    val roomy = show == null && (buttons.getOrNull(selected) as? HeaderButton.Go)?.pill?.small != true
     Row(
         Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = ScreenGutter, end = ScreenGutter, top = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -419,12 +440,13 @@ private fun BoxScope.Header(selected: Int, connection: Connection, show: Show?) 
     ) {
         Logo(32.dp)
         Spacer(Modifier.weight(1f))
-        HeaderPill.entries.forEach {
-            Pill(if (show == null && !it.small || it.ordinal == selected) stringResource(it.label) else null, it.ordinal == selected, icon = it.icon, sides = 14.dp)
-        }
-        if (show != null) {
-            Spacer(Modifier.width(4.dp))
-            Show.entries.forEach { Pill(stringResource(it.label), SwitchAt + it.ordinal == selected, sides = 14.dp, selected = it == show) }
+        buttons.forEachIndexed { i, button ->
+            val lit = i == selected
+            when (button) {
+                is HeaderButton.Go -> Pill(if (show == null && !button.pill.small || lit) stringResource(button.pill.label) else null, lit, icon = button.pill.icon, sides = 14.dp)
+                is HeaderButton.Only -> Pill(stringResource(button.show.label), lit, Modifier.padding(start = if (button.show.ordinal == 0) 14.dp else 0.dp), sides = 14.dp, selected = button.show == show)
+                HeaderButton.Update -> Pill(if (roomy || lit) stringResource(R.string.update_button) else null, lit, icon = Icon.Download, sides = 14.dp, sign = Palette.Accent)
+            }
         }
     }
     connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp)) }
@@ -477,8 +499,8 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
     }
     // while there is nothing to press but the settings, they are what is highlighted
     fun header(): Int {
-        // the switch is not on this screen: the highlight that was on it goes to the button
-        val at = state.spot.header.takeIf { it < SwitchAt } ?: -1
+        // neither the switch nor the update is on this screen: the highlight that was on them goes to the button
+        val at = state.spot.header.takeIf { it in WaysOut.indices } ?: -1
         return if (at < 0 && button == null) HeaderPill.Settings.ordinal else at
     }
     val selected = header()
@@ -505,7 +527,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
             true
         },
     ) {
-        Header(selected, Connection.Online, null)
+        Header(selected, WaysOut, Connection.Online, null)
         Message(title, text, button, selected < 0)
     }
 }

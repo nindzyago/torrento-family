@@ -137,7 +137,7 @@
     <string name="language_auto">As on the box (%1$s)</string>
     <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_read_only">Shows the family photos and videos from the NAS at home and contacts nobody else. It changes nothing there by itself and deletes only when you tell it to.</string>
+    <string name="about_read_only">Shows the family photos and videos from the NAS at home. It changes nothing there by itself and deletes only when you tell it to. On the internet it contacts only GitHub, to learn about a new version.</string>
 
     <!-- history, clean-up, hidden pictures -->
     <string name="header_history">Recent</string>
@@ -257,4 +257,23 @@
     </string-array>
     <string name="help_both">The computer has to be on, awake and in the same network as the TV. If the folder is open to guests, enter the name guest and leave the password empty.</string>
     <string name="help_done">Got it</string>
+    <!-- a new version of the app -->
+    <string name="update_button">Update</string>
+    <string name="update_title">Version %1$s is out</string>
+    <string name="update_hint">The login, favourites and settings stay. Android will ask for a permission, and after that open the app again.</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Not now</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_loading">Downloading %1$s</string>
+    <string name="update_loading_hint">You can go on looking at pictures: when it is here, Android will ask about it.</string>
+    <string name="update_asking">Android asks about the update</string>
+    <string name="update_asking_hint">Allow it to install, then open the app again.</string>
+    <string name="update_failed">The update did not work</string>
+    <string name="update_failed_hint">Check that the box has internet and some free room, and try again. This version goes on working.</string>
+    <string name="update_automatic">Tell me about new versions</string>
+    <string name="update_check">Look for a new version</string>
+    <string name="update_checking">Looking…</string>
+    <string name="update_to">Update to %1$s</string>
+    <string name="update_none">This is the newest version</string>
+    <string name="update_unknown">GitHub does not answer. Check the internet on the box.</string>
 </resources>

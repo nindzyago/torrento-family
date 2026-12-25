@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.services.library.start()
+        app.updates.start()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -53,11 +54,14 @@ class MainActivity : ComponentActivity() {
 
     /**
      * System search (the microphone button of the remote), or adb: `am start ... --es query "..."`. SearchManager.QUERY is
-     * also "query". Debug builds and the ones installed beside the usual app: `--es demo <folder>` shows a folder of the box instead of the NAS.
+     * also "query". Debug builds and the ones installed beside the usual app: `--es demo <folder>` shows a folder of the box instead of the NAS,
+     * `--es updates <address>` looks for updates there; the address leads to a text like that of GitHub about the latest release.
      */
     private fun take(intent: Intent) {
-        val demo = intent.getStringExtra("demo")
-        if (demo != null && (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || packageName != "io.github.nindzyago.torrentofamily")) return openDemo(demo)
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || packageName != "io.github.nindzyago.torrentofamily") {
+            intent.getStringExtra("updates")?.let(app.updates::test)
+            intent.getStringExtra("demo")?.let { return openDemo(it) }
+        }
         val query = intent.getStringExtra(SearchManager.QUERY)?.takeIf { it.isNotBlank() }
         if (query != null || intent.action in SEARCHES) search(query)
     }

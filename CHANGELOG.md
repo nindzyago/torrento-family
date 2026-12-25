@@ -2,6 +2,12 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.7.3
+
+- **Updates from the app itself.** When a new version is out, the button **Update** appears at the top of the main screen.
+  It shows what is new, and you choose: install, not now, or skip this version. The check can be turned off in
+  **Settings → About**.
+
 ## 0.7.2
 
 - **Pink instead of lilac**: the logo, the icon, the banner, the frame around what is chosen and the buttons under the

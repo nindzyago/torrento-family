@@ -139,6 +139,7 @@ private fun OpenScreen(place: BackStack.Place, stack: BackStack) {
         is Screen.Cleanup -> CleanupScreen(screen, place.state as CleanupState, stack)
         is Screen.HiddenGrid -> HiddenScreen(screen, place.state as HiddenState, stack)
         Screen.Settings -> SettingsScreen(place.state as SettingsState, stack)
+        Screen.Update -> UpdateScreen(stack)
         Screen.Voice -> VoiceScreen(stack, place.query)
         Screen.Frame -> FrameScreen(onExit = stack::back)
         is Screen.Viewer -> {

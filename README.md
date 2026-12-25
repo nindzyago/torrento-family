@@ -51,7 +51,15 @@ shares folders over SMB 2 or 3.
    goes nowhere but to the NAS or computer it belongs to.
 
 With a computer at hand, `adb install torrento-family.apk` does the same.
-To update, install the new version over the old one: the login, favourites and settings stay.
+
+### Updates
+
+When a new version is out, the button **Update** appears at the top of the main screen. It shows what is new, and it is up
+to you whether to take it: **Install**, **Not now** or **Skip this version**. The first time Android asks to let the app
+install things. The login, favourites and settings stay.
+
+To look yourself or to turn this off, go to **Settings → About**. Versions from 0.7.3 on can do it; update an older one
+once with Downloader, over the installed one.
 
 ## How to use it
 

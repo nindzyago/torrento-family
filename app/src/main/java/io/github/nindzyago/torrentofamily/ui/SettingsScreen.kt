@@ -110,7 +110,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
                         SettingsSection.Storage -> StorageSection()
                         SettingsSection.Sources -> SourcesSection(nav)
                         SettingsSection.Language -> LanguageSection()
-                        SettingsSection.About -> AboutSection()
+                        SettingsSection.About -> AboutSection(nav)
                     }
                 }
             }
@@ -397,9 +397,36 @@ private fun LanguageSection() {
 }
 
 @Composable
-private fun AboutSection() {
+private fun AboutSection(nav: Nav) {
     val context = LocalContext.current
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
     SectionHeader(stringResource(R.string.app_name), stringResource(R.string.about_version, version))
     Text(stringResource(R.string.about_read_only), fontSize = Type.Body, color = Palette.Text, lineHeight = Type.Headline)
+    val updates = LocalServices.current.updates
+    if (!updates.possible) return
+    val scope = rememberCoroutineScope()
+    val state by updates.state.collectAsState()
+    val automatic by updates.automatic.collectAsState()
+    /** what the last look has found; null before it */
+    var said by remember { mutableStateOf<Int?>(null) }
+    Spacer(Modifier.height(6.dp))
+    SwitchRow(stringResource(R.string.update_automatic), automatic) { updates.automatic(!automatic) }
+    val release = state.release
+    // one button for both, so that it keeps the focus when the look has found something
+    TvButton(
+        if (release != null) stringResource(R.string.update_to, release.version) else stringResource(R.string.update_check),
+        {
+            if (release != null) nav.open(Screen.Update)
+            else if (said != R.string.update_checking) scope.launch {
+                said = R.string.update_checking
+                said = when (updates.check()) {
+                    true -> null
+                    false -> R.string.update_none
+                    null -> R.string.update_unknown
+                }
+            }
+        },
+        icon = Icon.Download,
+    )
+    said?.let { Text(stringResource(it), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine) }
 }

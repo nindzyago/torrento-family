@@ -11,6 +11,7 @@ import io.github.nindzyago.torrentofamily.data.Progress
 import io.github.nindzyago.torrentofamily.data.Settings
 import io.github.nindzyago.torrentofamily.data.Show
 import io.github.nindzyago.torrentofamily.data.Split
+import io.github.nindzyago.torrentofamily.data.Updates
 import io.github.nindzyago.torrentofamily.media.Images
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -24,6 +25,7 @@ class Services(
     val history: History,
     val settings: Settings,
     val progress: Progress,
+    val updates: Updates,
     /** for what must be finished when its screen is closed */
     val scope: CoroutineScope,
 ) {
@@ -71,6 +73,8 @@ sealed interface Screen {
     /** What is hidden in a folder ([path] as in [Grid]), or everywhere when it is empty; [delete]: ask about deleting it at once. */
     data class HiddenGrid(val path: String, val title: String, val delete: Boolean = false) : Screen
     data object Settings : Screen
+    /** A new version of the app. */
+    data object Update : Screen
     data object Voice : Screen
     data object Frame : Screen
     /** Opens on the item with the path [start] (null: the first one); [play] starts the show at once. */
