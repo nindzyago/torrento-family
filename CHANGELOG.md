@@ -2,6 +2,11 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.7.1
+
+- **A new colour, lilac**, instead of sky blue: the logo, the icon, the banner, the frame around what is chosen and the
+  buttons under the cursor. The hearts of the favourites stay pink.
+
 ## 0.7.0
 
 - **A folder of a Mac or a Windows computer.** After signing in, the shared folder is chosen from a list: no need to type
