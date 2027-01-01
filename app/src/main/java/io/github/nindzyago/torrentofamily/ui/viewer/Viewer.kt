@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
-internal enum class ViewerAction { Favorite, Folder, Cover, Copy, Restart }
+internal enum class ViewerAction { Favorite, Turn, Folder, Cover, Copy, Restart }
 
 /** How long a photo stays in the show. */
 internal const val PHOTO_MS = 6_000L
@@ -90,6 +90,12 @@ internal class Viewer(
     /** Changes with every key; the captions stay for 3 seconds after it. */
     var touched by mutableIntStateOf(0)
         private set
+
+    /** The last key has turned the photo: say that it is kept. */
+    var justTurned by mutableStateOf(false)
+        private set
+    /** How the user has turned the current photo. */
+    val turn: Int get() = item?.let(images.turns::of) ?: 0
 
     var shown by mutableStateOf<Still?>(null)
         private set
@@ -153,6 +159,7 @@ internal class Viewer(
             val album = film
             return buildList {
                 add(ViewerAction.Favorite)
+                if (!now.isVideo) add(ViewerAction.Turn)
                 if (place == null) add(ViewerAction.Folder)
                 if (album != null && (!now.isVideo || album.photos == 0)) add(ViewerAction.Cover)
                 if (inVideo && now.proxy != null && (light || original)) add(ViewerAction.Copy)
@@ -164,7 +171,8 @@ internal class Viewer(
 
     fun press(key: RemoteKey, repeat: Int) {
         touched++
-        val act = decide(key, Moment(inVideo, playing, panel, action, actions.size, positionMs, video.durationMs, repeat))
+        justTurned = false
+        val act = decide(key, Moment(inVideo, playing, item?.isVideo == false, panel, action, actions.size, positionMs, video.durationMs, repeat))
         when (act) {
             Act.Wake -> Unit
             is Act.Step -> {
@@ -177,6 +185,7 @@ internal class Viewer(
             }
             is Act.Seek -> seek(act.toMs)
             Act.Toggle -> toggle()
+            Act.Turn -> turnPhoto()
             is Act.Open -> {
                 if (panel == Panel.Hidden) action = 0
                 panel = act.panel
@@ -215,10 +224,17 @@ internal class Viewer(
         }
     }
 
+    /** It is kept at once; [showItem] starts anew and shows it. */
+    private fun turnPhoto() {
+        images.turns.turn(item ?: return)
+        justTurned = true
+    }
+
     private fun perform(action: ViewerAction) {
         val now = item ?: return
         when (action) {
             ViewerAction.Favorite -> services.like(now)
+            ViewerAction.Turn -> turnPhoto()
             ViewerAction.Folder -> {
                 closeVideo()
                 leave()
@@ -313,14 +329,18 @@ internal class Viewer(
 
     // ---- pictures ----
 
-    /** Shows the current item and then gets its neighbours ready. Started anew for every item. */
+    /** Shows the current item and then gets its neighbours ready. Started anew for every item and when it is turned. */
     suspend fun showItem() = coroutineScope {
         late = false
         val now = item ?: return@coroutineScope
-        val have = stills[now.path]
+        val turn = images.turns.of(now)
+        val kept = stills[now.path]
+        // turned a moment ago: what is there already, turned; always from the kept one, so that it does not get worse with every press
+        val quick = if (kept == null || kept.turn == turn) null else kept.turnedTo(images, turn)
+        val have = quick ?: kept?.takeIf { it.turn == turn }
         if (have != null) publish(have)
         val own = launch {
-            if (have?.picture != null) return@launch
+            if (have?.picture != null && quick == null) return@launch
             val slow = launch {
                 // in the show nobody has pressed anything and waits for an answer
                 delay(if (show && playing) SHOW_LATE_MS else LATE_MS)
@@ -332,9 +352,11 @@ internal class Viewer(
                     else -> late = true
                 }
             }
-            val best = loadStill(images, now) { publish(it) }
+            // the small picture is worse than the one that was turned here
+            val loaded = loadStill(images, now) { if (quick == null) publish(it) }
             slow.cancel()
             late = false
+            val best = if (quick != null && !loaded.full) quick else loaded
             keep(best)
             publish(best)
         }

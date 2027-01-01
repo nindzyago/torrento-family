@@ -52,6 +52,15 @@ class KeysTest {
         assertEquals(Act.Wake, decide(RemoteKey.Up, photo))
     }
 
+    @Test fun upTurnsAPhotoThatStands() {
+        val still = photo.copy(photo = true)
+        assertEquals(Act.Turn, decide(RemoteKey.Up, still))
+        assertEquals(Act.Wake, decide(RemoteKey.Up, still.copy(repeat = 1)))
+        assertEquals(Act.Wake, decide(RemoteKey.Up, still.copy(playing = true)))
+        assertEquals(Act.Open(Panel.Hidden), decide(RemoteKey.Up, still.copy(panel = Panel.Strip)))
+        assertEquals(Act.Wake, decide(RemoteKey.Up, video))
+    }
+
     @Test fun insideThePanel() {
         // on the filmstrip the arrows turn pages even while a video plays
         assertEquals(Act.Step(1), decide(RemoteKey.Right, video.copy(panel = Panel.Strip)))

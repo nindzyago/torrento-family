@@ -25,6 +25,7 @@ import io.github.nindzyago.torrentofamily.core.FamilyCore
 import io.github.nindzyago.torrentofamily.core.NasException
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
+import io.github.nindzyago.torrentofamily.data.Turns
 import io.github.nindzyago.torrentofamily.ui.LocalServices
 import io.github.nindzyago.torrentofamily.ui.PictureSign
 import kotlinx.coroutines.CoroutineScope
@@ -49,11 +50,15 @@ import java.util.concurrent.atomic.AtomicInteger
  * A tile goes through three doors, each with its own queue, so that a slow one never holds up a quick one: the cache on
  * the box, the small picture stored inside the photo (64 KB instead of 5 MB), and a still picture out of a video.
  * No more than two pictures are decoded at a time: the box has four slow cores and little memory.
+ *
+ * Photos come out turned as the user wants them, see [Turns]. The tiles kept on the box are not turned, so that turning one
+ * does not need the NAS.
  */
 class Images(context: Context, private val library: Library, private val scope: CoroutineScope) {
     private val tiles = object : LruCache<String, Bitmap>(TILE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
+    val turns = Turns(context)
     /** The one on the screen and its neighbours; 8 MB each. */
     private val screens = LruCache<String, Bitmap>(SCREENS)
     /** Files without a picture in them: not asked again until the next start. */
@@ -90,13 +95,26 @@ class Images(context: Context, private val library: Library, private val scope: 
     }
 
     /** The tile when it is in memory; for the first frame of a tile that comes back to the screen. */
-    fun ready(item: MediaItem): Bitmap? = tiles.get(tileKey(item))
+    fun ready(item: MediaItem): Bitmap? = tiles.get(turnedKey(tileKey(item), turns.of(item)))
 
     /**
      * About 320x213 pixels, never cut (portraits are taller), turned upright. Waits for the NAS when it is away.
      * Null when there is no picture to be had.
      */
     suspend fun tile(item: MediaItem): Bitmap? {
+        val turn = turns.of(item)
+        if (turn == 0) return flat(item)
+        val key = turnedKey(tileKey(item), turn)
+        tiles.get(key)?.let { return it }
+        val flat = flat(item) ?: return null
+        return spin(flat, turn)?.also { tiles.put(key, it) } ?: flat
+    }
+
+    /** [bitmap] turned by [quarters], for the moment until the real one is there; null when there is no memory for it. */
+    suspend fun spin(bitmap: Bitmap, quarters: Int): Bitmap? = decode { Pictures.spin(bitmap, quarters) }
+
+    /** The tile as the camera made it. */
+    private suspend fun flat(item: MediaItem): Bitmap? {
         tiles.get(tileKey(item))?.let { return it }
         waiting(1, 0)
         try {
@@ -179,15 +197,15 @@ class Images(context: Context, private val library: Library, private val scope: 
      * it the answer is null at once, because the player is about to need the decoder.
      */
     suspend fun screen(item: MediaItem, keep: Boolean = false): Bitmap? {
-        val key = screenKey(item)
-        screens.get(key)?.let { return it }
+        val turn = turns.of(item)
+        screens.get(turnedKey(screenKey(item), turn))?.let { return it }
         return try {
             val there = library.isOnline(item.path)
-            large.get(Shot(item, large = true, keep = keep))?.let { return it }
+            large.get(Shot(item, large = true, keep = keep, turn = turn))?.let { return it }
             if (item.isVideo && !keep) return null
             // not in the queue: a source that wakes up would hold up the others there
             if (!there && !library.online(item.path)) return null
-            if (!item.isVideo) return if (there) null else large.get(Shot(item, large = true, keep = keep))
+            if (!item.isVideo) return if (there) null else large.get(Shot(item, large = true, keep = keep, turn = turn))
             Decoder.free()
             (videos.get(Shot(item, large = true, keep = true)) as? Frame.Found)?.bitmap
         } catch (e: NasException) {
@@ -223,7 +241,7 @@ class Images(context: Context, private val library: Library, private val scope: 
         data object Empty : Shelf
     }
 
-    private data class Shot(val item: MediaItem, val large: Boolean, val keep: Boolean = false)
+    private data class Shot(val item: MediaItem, val large: Boolean, val keep: Boolean = false, val turn: Int = 0)
 
     private suspend fun fromBox(item: MediaItem): Shelf {
         val key = tileKey(item)
@@ -279,7 +297,7 @@ class Images(context: Context, private val library: Library, private val scope: 
 
     private suspend fun whole(shot: Shot): Bitmap? {
         val item = shot.item
-        val key = screenKey(item)
+        val key = turnedKey(screenKey(item), shot.turn)
         screens.get(key)?.let { return it }
         val data = stored(key)
         if (data != null) {
@@ -290,14 +308,17 @@ class Images(context: Context, private val library: Library, private val scope: 
             }
         }
         if (item.isVideo || !library.isOnline(item.path)) return null
+        // the pixels of a hardware picture can neither be turned nor packed into a JPEG: that one is made at the end
+        val soft = shot.keep || shot.turn != 0
         val bitmap = file(item) { bytes, orientation ->
-            // the pixels of a hardware picture cannot be packed into a JPEG: that one is made at the end
-            Pictures.decode(bytes, 1, orientation, hardware = !shot.keep) { w, h -> Fit.inside(w, h, SCREEN_W, SCREEN_H) }
+            val flat = Pictures.decode(bytes, 1, orientation, hardware = !soft) { w, h ->
+                // it has to fit the screen after it is turned
+                if (shot.turn % 2 == 0) Fit.inside(w, h, SCREEN_W, SCREEN_H) else Fit.inside(w, h, SCREEN_H, SCREEN_W)
+            }
+            flat?.let { Pictures.spin(it, shot.turn) }?.also { if (it !== flat) flat.recycle() }
         } ?: return null
-        val shown = if (shot.keep) {
-            save(key, bitmap)
-            Pictures.hardware(bitmap)
-        } else bitmap
+        if (shot.keep) save(key, bitmap)
+        val shown = if (soft) Pictures.hardware(bitmap) else bitmap
         screens.put(key, shown)
         return shown
     }
@@ -347,6 +368,8 @@ class Images(context: Context, private val library: Library, private val scope: 
     private fun tileKey(item: MediaItem) = "t2|${item.path}|${item.size}|${item.mtime}"
     private fun screenKey(item: MediaItem) = "s1|${item.path}|${item.size}|${item.mtime}"
 
+    private fun turnedKey(key: String, turn: Int) = if (turn == 0) key else "$key|$turn"
+
     private companion object {
         const val TILE_BYTES = 24 * 1024 * 1024
         const val SCREENS = 3
@@ -376,10 +399,11 @@ data class Loading(val done: Int, val total: Int)
 @Composable
 fun NasTile(item: MediaItem?, modifier: Modifier = Modifier) {
     val images = LocalServices.current.images
+    val turn = if (item == null) 0 else images.turns.of(item)
     // keyed by the file: a tile used again for another item never shows the old picture under the new name
-    var picture by remember(item?.path, item?.mtime) { mutableStateOf<ImageBitmap?>(item?.let(images::ready)?.asImageBitmap()) }
+    var picture by remember(item?.path, item?.mtime, turn) { mutableStateOf<ImageBitmap?>(item?.let(images::ready)?.asImageBitmap()) }
     var missing by remember(item?.path, item?.mtime) { mutableStateOf(false) }
-    LaunchedEffect(item?.path, item?.mtime) {
+    LaunchedEffect(item?.path, item?.mtime, turn) {
         if (item == null || picture != null) return@LaunchedEffect
         picture = images.tile(item)?.asImageBitmap()
         missing = picture == null

@@ -23,12 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.media.Images
+import io.github.nindzyago.torrentofamily.media.Pictures
 import io.github.nindzyago.torrentofamily.ui.Palette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,8 +41,9 @@ import kotlinx.coroutines.withContext
 /**
  * A picture ready to be drawn over the whole screen. [backdrop] is its tiny blurred copy for the sides that it leaves empty.
  * [full]: this is the picture for the whole screen, not the small one of the grid. [settled]: nothing better will come.
+ * [turn]: how far the user had turned the photo when this was made, see Turns.
  */
-internal class Still(val item: MediaItem, val picture: ImageBitmap?, val backdrop: ImageBitmap?, val full: Boolean, val settled: Boolean = full) {
+internal class Still(val item: MediaItem, val picture: ImageBitmap?, val backdrop: ImageBitmap?, val full: Boolean, val settled: Boolean = full, val turn: Int = 0) {
     /** Tall enough for two of them to stand side by side on a TV. */
     val isPortrait get() = picture != null && picture.height * 100 >= picture.width * 115
 }
@@ -50,27 +53,35 @@ internal class Still(val item: MediaItem, val picture: ImageBitmap?, val backdro
  * full one. Call it from the main thread; the work itself is done by [Images].
  */
 internal suspend fun loadStill(images: Images, item: MediaItem, early: (Still) -> Unit = {}): Still = coroutineScope {
+    val turn = images.turns.of(item)
     var small: Still? = null
     val first = launch {
         val tile = quiet { images.tile(item) } ?: return@launch
-        val still = still(item, tile, full = false)
+        val still = still(item, tile, full = false, turn)
         small = still
         early(still)
     }
     val full = quiet { images.screen(item) }
     if (full == null) {
         first.join()
-        Still(item, small?.picture, small?.backdrop, full = false, settled = true)
+        Still(item, small?.picture, small?.backdrop, full = false, settled = true, turn = turn)
     } else {
         first.cancel()
         // the blur of the small picture is as good, and its pixels are cheaper to get
         val blur = small?.backdrop
-        if (blur != null) Still(item, full.asImageBitmap(), blur, full = true) else still(item, full, full = true)
+        if (blur != null) Still(item, full.asImageBitmap(), blur, full = true, turn = turn) else still(item, full, full = true, turn)
     }
 }
 
-internal suspend fun still(item: MediaItem, bitmap: Bitmap, full: Boolean): Still =
-    Still(item, bitmap.asImageBitmap(), if (fillsScreen(bitmap.width, bitmap.height)) null else backdropOf(bitmap), full)
+internal suspend fun still(item: MediaItem, bitmap: Bitmap, full: Boolean, turn: Int): Still =
+    Still(item, bitmap.asImageBitmap(), if (fillsScreen(bitmap.width, bitmap.height)) null else backdropOf(bitmap), full, turn = turn)
+
+/** The same picture turned to [turn] without asking the NAS; a little soft when it stood and lies now. */
+internal suspend fun Still.turnedTo(images: Images, turn: Int): Still? {
+    val from = picture?.asAndroidBitmap() ?: return null
+    val spun = quiet { images.spin(from, turn - this.turn) } ?: return null
+    return still(item, Pictures.hardware(spun), full, turn)
+}
 
 /** A failure is "no picture"; being cancelled is not a failure. */
 internal suspend fun <T : Any> quiet(block: suspend () -> T?): T? = try {

@@ -49,7 +49,10 @@ internal class FrameShow(context: Context, private val services: Services, priva
     suspend fun run() = coroutineScope {
         val ahead = Channel<Slide<Still>>(Channel.RENDEZVOUS)
         launch { load(ahead) }
-        if (now == null) forward(ahead)
+        val slide = now
+        if (slide == null) forward(ahead)
+        // opened in the viewer and turned there
+        else if (slide.pictures.any { it.turn != services.images.turns.of(it.item) }) again(slide.picks)
         while (true) {
             val by = withTimeoutOrNull(services.settings.choices.value.frame.seconds * 1000L) { steps.receive() } ?: 1
             if (by < 0) back() else forward(ahead)
@@ -111,7 +114,10 @@ internal class FrameShow(context: Context, private val services: Services, priva
         }
     }
 
-    private suspend fun picture(pick: Pick): Still? = quiet { services.images.screen(pick.item) }?.let { still(pick.item, it, full = true) }
+    private suspend fun picture(pick: Pick): Still? {
+        val turn = services.images.turns.of(pick.item)
+        return quiet { services.images.screen(pick.item) }?.let { still(pick.item, it, full = true, turn) }
+    }
 
     private companion object {
         /** How many slides the left arrow can go back. */

@@ -123,6 +123,11 @@ internal object Pictures {
         }
     }
 
+    /** A copy turned by [quarters] clockwise; the picture itself when there is nothing to turn. */
+    fun spin(bitmap: Bitmap, quarters: Int): Bitmap =
+        if (quarters.mod(4) == 0) bitmap
+        else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setRotate(90f * quarters.mod(4)) }, true)
+
     /**
      * Moves a picture into the memory of the graphics chip, where it is drawn without another copy; [bitmap] is of no
      * use afterwards. When that does not work, it comes back as it was.

@@ -6,6 +6,8 @@
     <string name="viewer_show_off">Slideshow is paused</string>
     <string name="viewer_favorite_add">Add to favourites</string>
     <string name="viewer_favorite_remove">Remove from favourites</string>
+    <string name="viewer_turn">Turn</string>
+    <string name="viewer_turned">Turned and saved on the box. ↑ turns it further</string>
     <string name="viewer_cover_set">Make it the cover</string>
     <string name="viewer_cover_is">This is the cover</string>
     <string name="viewer_original">Original</string>

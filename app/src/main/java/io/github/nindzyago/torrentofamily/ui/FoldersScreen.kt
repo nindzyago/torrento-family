@@ -293,8 +293,9 @@ private val PreviewPlaces = listOf(
 @Composable
 private fun Preview(item: MediaItem?, place: PreviewPlace, sharp: Boolean) {
     val images = LocalServices.current.images
-    var full by remember(item?.path) { mutableStateOf<ImageBitmap?>(null) }
-    if (sharp && item != null) LaunchedEffect(item.path) {
+    val turn = if (item == null) 0 else images.turns.of(item)
+    var full by remember(item?.path, turn) { mutableStateOf<ImageBitmap?>(null) }
+    if (sharp && item != null) LaunchedEffect(item.path, turn) {
         delay(600)
         full = quiet { images.screen(item, keep = true) }?.asImageBitmap()
     }

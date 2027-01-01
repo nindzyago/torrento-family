@@ -561,13 +561,14 @@ internal class Scene(val still: Still?)
 @Composable
 private fun Backdrop(item: MediaItem?, state: CinemaState, online: Boolean) {
     val images = LocalServices.current.images
-    LaunchedEffect(item?.path, online) {
+    val turn = if (item == null) 0 else images.turns.of(item)
+    LaunchedEffect(item?.path, turn, online) {
         val now = state.scene.still
         if (item == null) {
             state.scene = Scene(null)
             return@LaunchedEffect
         }
-        if (now != null && now.settled && now.picture != null && now.item.path == item.path) return@LaunchedEffect
+        if (now != null && now.settled && now.picture != null && now.item.path == item.path && now.turn == turn) return@LaunchedEffect
         delay(150)
         coroutineScope {
             // the disk may be asleep: the picture of one film must not stay under the name of another
@@ -575,11 +576,11 @@ private fun Backdrop(item: MediaItem?, state: CinemaState, online: Boolean) {
                 delay(500)
                 if (state.scene.still?.item?.path != item.path) state.scene = Scene(null)
             }
-            val small = launch { quiet { images.tile(item) }?.let { state.scene = Scene(sceneStill(item, it, settled = false)) } }
+            val small = launch { quiet { images.tile(item) }?.let { state.scene = Scene(sceneStill(item, it, turn, settled = false)) } }
             val full = quiet { images.screen(item, keep = true) }
             if (full == null) small.join() else small.cancelAndJoin()
             curtain.cancel()
-            if (full != null) state.scene = Scene(sceneStill(item, full, settled = true))
+            if (full != null) state.scene = Scene(sceneStill(item, full, turn, settled = true))
             else if (state.scene.still?.item?.path != item.path) state.scene = Scene(null)
         }
     }
@@ -595,8 +596,8 @@ private fun Backdrop(item: MediaItem?, state: CinemaState, online: Boolean) {
 }
 
 /** Lying pictures fill the screen, so only the standing ones need a blurred copy for the sides. */
-private suspend fun sceneStill(item: MediaItem, bitmap: Bitmap, settled: Boolean): Still =
-    if (bitmap.height > bitmap.width) still(item, bitmap, settled) else Still(item, bitmap.asImageBitmap(), null, settled)
+private suspend fun sceneStill(item: MediaItem, bitmap: Bitmap, turn: Int, settled: Boolean): Still =
+    if (bitmap.height > bitmap.width) still(item, bitmap, settled, turn) else Still(item, bitmap.asImageBitmap(), null, settled, turn = turn)
 
 internal val TileShade = Brush.verticalGradient(0.2f to Color.Transparent, 1f to Color(0xF20B0C10))
 

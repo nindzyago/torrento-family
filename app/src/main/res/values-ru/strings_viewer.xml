@@ -6,6 +6,8 @@
     <string name="viewer_show_off">Показ на паузе</string>
     <string name="viewer_favorite_add">В избранное</string>
     <string name="viewer_favorite_remove">Убрать из избранного</string>
+    <string name="viewer_turn">Повернуть</string>
+    <string name="viewer_turned">Повёрнуто и сохранено на приставке. ↑ — повернуть ещё</string>
     <string name="viewer_cover_set">Сделать обложкой</string>
     <string name="viewer_cover_is">Это обложка</string>
     <string name="viewer_original">Оригинал</string>

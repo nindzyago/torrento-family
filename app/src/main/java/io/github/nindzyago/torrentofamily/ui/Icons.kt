@@ -19,7 +19,7 @@ import kotlin.math.sin
 
 /** Simple 24×24 icons, drawn by hand without an icon library. */
 enum class Icon {
-    Mic, Play, Prev, ChevronRight, Gear, Globe, Info, Check, Heart, HeartFilled,
+    Mic, Play, Prev, ChevronRight, Gear, Globe, Info, Check, Heart, HeartFilled, Turn,
     Folder, Library, All, Picture, Frame, Shuffle, Disk, Nas, Film, Clock, Broom, Eye, EyeOff, Trash, Return, Download,
 }
 
@@ -158,6 +158,11 @@ fun TvIcon(icon: Icon, color: Color, size: Dp = 20.dp, modifier: Modifier = Modi
                 drawPath(lid, color, style = stroke)
                 drawCircle(color, 3f * u, p(12f, 12f))
                 if (icon == Icon.EyeOff) line(4f, 20f, 20f, 4f, 2.2f)
+            }
+            Icon.Turn -> {
+                // most of a circle, clockwise, with an arrow at its end
+                drawArc(color, 0f, 290f, false, p(4f, 5f), Size(16f * u, 16f * u), style = stroke)
+                drawPath(shape(11.2f, 1.8f, 15f, 5.5f, 11f, 9f, closed = false), color, style = stroke)
             }
             Icon.Trash -> {
                 line(4f, 6.5f, 20f, 6.5f)
