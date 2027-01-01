@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 40
     env:
       NDK_VERSION: 29.0.14206865
+      # the server for ideas, see ideas/README.md
+      IDEAS_URL: ${{ vars.IDEAS_URL || (github.repository == 'nindzyago/torrento-family' && 'https://torrento-family-ideas.mike-antipiev.workers.dev') || '' }}
     steps:
       - uses: actions/checkout@v4
 

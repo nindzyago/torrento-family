@@ -51,4 +51,19 @@
     <string name="voice_refused_hint">Press “Try again” and allow recording. If the box does not ask, open its settings: Apps, Torrento Family, Permissions</string>
     <string name="voice_unavailable">Voice search does not work on this box</string>
     <string name="voice_unavailable_hint">It has no speech recognition: install or update the Google app</string>
+
+    <!-- ideas for the app -->
+    <string name="idea_ready">What is the app missing?</string>
+    <string name="idea_review">This is what I heard</string>
+    <string name="idea_what">This text, its language and the version of the app go to the author and to the AI assistant Claude, which may try to make it. The idea may appear publicly on GitHub, so leave out anything personal.</string>
+    <string name="idea_send">Send</string>
+    <string name="idea_sending">Sending…</string>
+    <string name="idea_add">Add more</string>
+    <string name="idea_again">Start over</string>
+    <string name="idea_sent">Thank you, sent</string>
+    <string name="idea_sent_hint">The author will see it and decide.</string>
+    <string name="idea_later">Saved</string>
+    <string name="idea_later_hint">It can’t be sent right now. The app will send it by itself on a later start.</string>
+    <string name="idea_refused">Couldn’t send it</string>
+    <string name="idea_refused_hint">The server did not accept this text. Try saying it differently.</string>
 </resources>

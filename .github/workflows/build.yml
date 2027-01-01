@@ -17,9 +17,24 @@ concurrency:
   group: build-${{ github.ref }}${{ inputs.id_suffix }}
   cancel-in-progress: true
 
-# Two jobs side by side. Every check is a step of its own and runs even when an earlier one failed, so that one run
+# Jobs side by side. Every check is a step of its own and runs even when an earlier one failed, so that one run
 # shows all errors.
 jobs:
+  # the server for the ideas said in the app
+  ideas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ideas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -78,6 +93,8 @@ jobs:
     env:
       NDK_VERSION: 29.0.14206865
       ORG_GRADLE_PROJECT_idSuffix: ${{ inputs.id_suffix }}
+      # the server for ideas, see ideas/README.md; a fork has none unless it names its own
+      IDEAS_URL: ${{ vars.IDEAS_URL || (github.repository == 'nindzyago/torrento-family' && 'https://torrento-family-ideas.mike-antipiev.workers.dev') || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

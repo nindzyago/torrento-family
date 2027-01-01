@@ -22,6 +22,7 @@ import io.github.nindzyago.torrentofamily.data.Show
 import io.github.nindzyago.torrentofamily.data.Split
 import io.github.nindzyago.torrentofamily.ui.frame.FrameScreen
 import io.github.nindzyago.torrentofamily.ui.viewer.ViewerScreen
+import io.github.nindzyago.torrentofamily.ui.voice.IdeaScreen
 import io.github.nindzyago.torrentofamily.ui.voice.VoiceScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -141,6 +142,7 @@ private fun OpenScreen(place: BackStack.Place, stack: BackStack) {
         Screen.Settings -> SettingsScreen(place.state as SettingsState, stack)
         Screen.Update -> UpdateScreen(stack)
         Screen.Voice -> VoiceScreen(stack, place.query)
+        Screen.Idea -> IdeaScreen(stack)
         Screen.Frame -> FrameScreen(onExit = stack::back)
         is Screen.Viewer -> {
             val below = remember { stack.below(place) }

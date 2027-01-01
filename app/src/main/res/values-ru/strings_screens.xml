@@ -3,6 +3,7 @@
 <resources>
     <!-- main screen -->
     <string name="header_folders">Папки</string>
+    <string name="header_idea">Идея</string>
     <string name="header_voice">Голосом</string>
     <string name="header_favorites">Избранное</string>
     <string name="header_frame">Фоторамка</string>
@@ -141,7 +142,7 @@
     <string name="language_auto">Как на приставке (%1$s)</string>
     <string name="settings_about">О приложении</string>
     <string name="about_version">Версия %1$s</string>
-    <string name="about_read_only">Показывает семейные фото и видео с домашнего NAS. Ничего там не меняет, удаляет лишь по твоей команде. В интернете обращается только к GitHub, чтобы узнать о новой версии.</string>
+    <string name="about_read_only">Показывает семейные фото и видео с домашнего NAS. Ничего там не меняет, удаляет лишь по твоей команде. В интернете обращается только к GitHub, чтобы узнать о новой версии, и к серверу автора, когда ты отправляешь идею.</string>
 
     <!-- history, clean-up, hidden pictures -->
     <string name="header_history">Недавнее</string>

@@ -51,4 +51,19 @@
     <string name="voice_refused_hint">Нажми «Ещё раз» и разреши запись. Если вопрос не появится, открой настройки приставки: «Приложения», Torrento Family, «Разрешения»</string>
     <string name="voice_unavailable">Голосовой поиск на этой приставке не работает</string>
     <string name="voice_unavailable_hint">На ней нет распознавания речи: установи или обнови приложение Google</string>
+
+    <!-- ideas for the app -->
+    <string name="idea_ready">Чего не хватает в приложении?</string>
+    <string name="idea_review">Вот что я расслышал</string>
+    <string name="idea_what">Автору и ИИ-помощнику Claude, который попробует это сделать, уйдут этот текст, его язык и версия приложения. Идея может появиться в открытом доступе на GitHub, поэтому не говори ничего личного.</string>
+    <string name="idea_send">Отправить</string>
+    <string name="idea_sending">Отправляю…</string>
+    <string name="idea_add">Дополнить</string>
+    <string name="idea_again">Заново</string>
+    <string name="idea_sent">Спасибо, отправлено</string>
+    <string name="idea_sent_hint">Автор увидит идею и решит, что с ней делать.</string>
+    <string name="idea_later">Сохранено</string>
+    <string name="idea_later_hint">Сейчас отправить не получается. Приложение отправит само при одном из следующих запусков.</string>
+    <string name="idea_refused">Не получилось отправить</string>
+    <string name="idea_refused_hint">Сервер не принял этот текст. Попробуй сказать иначе.</string>
 </resources>
