@@ -37,7 +37,7 @@
     <string name="voice_no_sound">Звук с пульта не дошёл до приставки. Нажми «Ещё раз» и начни говорить через секунду.</string>
     <string name="voice_not_understood">Слышал звук, но не разобрал слова (%s). Попробуй ещё раз, чуть ближе к пульту.</string>
     <string name="voice_err_empty">пустой результат</string>
-    <string name="voice_err_no_match">не разобрал слова</string>
+    <string name="voice_err_no_match">нет совпадений</string>
     <string name="voice_err_timeout">не услышал речь</string>
     <string name="voice_err_audio">ошибка микрофона</string>
     <string name="voice_err_network">нет связи с распознаванием</string>
