@@ -74,7 +74,7 @@ fun VoiceScreen(nav: Nav, query: String? = null) {
         val text = heard
         val found = hits
         when {
-            text == null -> WithMicrophone { Listening { heard = it } }
+            text == null -> WithMicrophone { Listening(R.string.voice_ready) { heard = it } }
             found == null -> Unit // searching the memory of the box takes no time worth a word
             found.isEmpty() -> NotFound(text) { heard = null }
             else -> Found(text, found, onAgain = { heard = null }) { nav.open(screenOf(it)) }
@@ -84,7 +84,7 @@ fun VoiceScreen(nav: Nav, query: String? = null) {
 
 /** Asks for the microphone. Refused, it says so: without it the recognizer would only report that it hears nothing. */
 @Composable
-private fun WithMicrophone(content: @Composable () -> Unit) {
+internal fun WithMicrophone(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val available = remember { SpeechRecognizer.isRecognitionAvailable(context) }
     var allowed by remember { mutableStateOf<Boolean?>(if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) true else null) }

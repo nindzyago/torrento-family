@@ -17,8 +17,11 @@ android {
         applicationId = "io.github.nindzyago.torrentofamily"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.7.3"
+        versionCode = 12
+        versionName = "0.9.0"
+        // the server of ideas/, see PRIVACY.md; empty, as in every build but those of GitHub: no button for ideas
+        val ideasUrl = providers.gradleProperty("ideasUrl").orElse(providers.environmentVariable("IDEAS_URL")).getOrElse("")
+        buildConfigField("String", "IDEAS_URL", "\"$ideasUrl\"")
         // the core is built for these two only; the FFmpeg decoder would bring x86 along
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
@@ -51,6 +54,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

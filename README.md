@@ -23,6 +23,8 @@ boxes with 2 GB of memory.
   in a separate step.
 - **Several sources** together: more than one NAS, network folders, a folder on the box or on a USB stick.
 - **Recent** folders, a **photo frame** (also as a screensaver) and **voice search** by the name of a trip.
+- **Ideas by voice**: the light bulb at the top. Say what the app is missing, check the text and send it to the author
+  ([what is sent](PRIVACY.md)).
 - **Careful with the archive.** The app does not write, move or rename anything on the NAS. The one thing it can do is
   delete files that you have hidden yourself, after a question. Favourites, covers, turned photos and small pictures are kept on the box.
 

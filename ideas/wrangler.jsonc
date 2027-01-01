@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "torrento-family-ideas",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // request logs would hold senders' addresses
+  "observability": { "enabled": false },
+  // no id: the first deploy creates the database
+  "d1_databases": [{ "binding": "DB" }],
+  // where ideas become issues
+  "vars": { "GITHUB_REPO": "nindzyago/torrento-family" },
+  "ratelimits": [
+    { "name": "IDEA_LIMITER", "namespace_id": "7311", "simple": { "limit": 5, "period": 60 } },
+    { "name": "PAGE_LIMITER", "namespace_id": "7312", "simple": { "limit": 30, "period": 60 } }
+  ]
+}

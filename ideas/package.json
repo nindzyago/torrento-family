@@ -1,0 +1,15 @@
+{
+  "name": "torrento-family-ideas",
+  "private": true,
+  "type": "module",
+  "description": "Takes the ideas said in Torrento Family and the page that shows them",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "ideas": "node tools/ideas.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

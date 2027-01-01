@@ -3,6 +3,7 @@
 <resources>
     <!-- main screen -->
     <string name="header_folders">Folders</string>
+    <string name="header_idea">Idea</string>
     <string name="header_voice">Voice</string>
     <string name="header_favorites">Favourites</string>
     <string name="header_frame">Photo frame</string>
@@ -137,7 +138,7 @@
     <string name="language_auto">As on the box (%1$s)</string>
     <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_read_only">Shows the family photos and videos from the NAS at home. It changes nothing there by itself and deletes only when you tell it to. On the internet it contacts only GitHub, to learn about a new version.</string>
+    <string name="about_read_only">Shows the family photos and videos from the NAS at home. It changes nothing there by itself and deletes only when you tell it to. On the internet it contacts only GitHub, to learn about a new version, and the author’s server when you send an idea.</string>
 
     <!-- history, clean-up, hidden pictures -->
     <string name="header_history">Recent</string>
