@@ -2,10 +2,11 @@
   "name": "torrento-family-ideas",
   "private": true,
   "type": "module",
-  "description": "Takes the ideas said in Torrento Family and starts a Claude Code session for each",
+  "description": "Takes the ideas said in Torrento Family and the page that shows them",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "ideas": "node tools/ideas.js",
     "test": "node --test"
   },
   "devDependencies": {

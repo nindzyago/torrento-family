@@ -11,7 +11,6 @@
   article.done { opacity: .5; }
   p { margin: 0 0 8px; overflow-wrap: anywhere; }
   small { color: #a3a9b6; display: block; margin-bottom: 12px; }
-  .failed { color: #ffb4a8; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
   button, a { font: inherit; font-size: 14px; color: inherit; background: #343946; border: 0; border-radius: 99px; padding: 8px 16px; cursor: pointer; text-decoration: none; }
   button:disabled { opacity: .5; cursor: default; }
@@ -43,12 +42,9 @@
 
   function card(i) {
     const a = el('article', '', i.done ? 'done' : '');
-    const state = i.started ? 'сессия запущена' : 'ждёт';
-    a.append(el('p', i.text), el('small', `№${i.id}, ${new Date(i.created).toLocaleString('ru')}, версия ${i.version}, ${i.lang}, ${state}`));
-    if (i.failed) a.append(el('p', 'Сессия не запустилась: ' + i.failed, 'failed'));
+    a.append(el('p', i.text), el('small', `№${i.id}, ${new Date(i.created).toLocaleString('ru')}, версия ${i.version}, ${i.lang}`));
     const row = el('div', '', 'row');
-    if (i.session?.startsWith('https://claude.ai/')) row.append(Object.assign(el('a', 'Открыть сессию'), { href: i.session, target: '_blank', rel: 'noreferrer' }));
-    if (!i.started) row.append(button('Собрать pull request', '/ideas/start', { id: i.id }));
+    row.append(Object.assign(el('a', 'В GitHub'), { href: i.form, target: '_blank', rel: 'noreferrer' }));
     row.append(button(i.done ? 'Вернуть' : 'Готово', '/ideas/done', { id: i.id, done: !i.done }), button('Удалить', '/ideas/delete', { id: i.id }, 'Удалить идею?'));
     a.append(row);
     return a;

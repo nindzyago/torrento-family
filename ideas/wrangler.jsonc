@@ -9,8 +9,8 @@
   "observability": { "enabled": false },
   // no id: the first deploy creates the database
   "d1_databases": [{ "binding": "DB" }],
-  // so many sessions a day start by themselves, whoever sends the ideas; the others wait for the button on the page. "0": none
-  "vars": { "AUTO_A_DAY": "3" },
+  // where ideas become issues
+  "vars": { "GITHUB_REPO": "nindzyago/torrento-family" },
   "ratelimits": [
     { "name": "IDEA_LIMITER", "namespace_id": "7311", "simple": { "limit": 5, "period": 60 } },
     { "name": "PAGE_LIMITER", "namespace_id": "7312", "simple": { "limit": 30, "period": 60 } }

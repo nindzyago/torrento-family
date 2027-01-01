@@ -55,7 +55,7 @@
     <!-- ideas for the app -->
     <string name="idea_ready">Чего не хватает в приложении?</string>
     <string name="idea_review">Вот что я расслышал</string>
-    <string name="idea_what">Автору и ИИ-помощнику Claude, который попробует это сделать, уйдут этот текст, его язык и версия приложения. Идея может появиться в открытом доступе на GitHub, поэтому не говори ничего личного.</string>
+    <string name="idea_what">Автору уйдут этот текст, его язык и версия приложения. Если идея понравится, она может появиться в открытом доступе на GitHub, поэтому не говори ничего личного.</string>
     <string name="idea_send">Отправить</string>
     <string name="idea_sending">Отправляю…</string>
     <string name="idea_add">Дополнить</string>
