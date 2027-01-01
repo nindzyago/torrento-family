@@ -68,9 +68,10 @@ private enum class Phase { Warming, Ready, Speaking, Recognizing, Done, Failed }
 /**
  * Our own listening screen instead of Google's dialog: shows whether audio arrives (level bar) and what was heard, and
  * retries once on an empty result, since on some boxes the first start of the remote's mic gets lost. From Torrento Drive.
+ * [ready] invites to speak.
  */
 @Composable
-internal fun Listening(onResult: (String) -> Unit) {
+internal fun Listening(@StringRes ready: Int, onResult: (String) -> Unit) {
     val context = LocalContext.current
     val warmup = remember { VoiceWarmup() }
     val result by rememberUpdatedState(onResult)
@@ -177,7 +178,7 @@ internal fun Listening(onResult: (String) -> Unit) {
             stringResource(
                 when (phase) {
                     Phase.Warming -> if (attempt > 1) R.string.voice_retry else R.string.voice_warming
-                    Phase.Ready -> R.string.voice_ready
+                    Phase.Ready -> ready
                     Phase.Speaking -> R.string.voice_speaking
                     Phase.Recognizing -> R.string.voice_recognizing
                     Phase.Done -> R.string.voice_done

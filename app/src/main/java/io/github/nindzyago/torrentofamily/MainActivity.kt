@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         app.services.library.start()
         app.updates.start()
+        app.ideas.start()
     }
 
     override fun onResume() {

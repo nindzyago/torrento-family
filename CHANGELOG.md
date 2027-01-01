@@ -2,6 +2,11 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.8.0
+
+- **Ideas by voice.** The light bulb at the top of the main screen lets you say what the app is missing. The app shows what
+  it heard, and sends it to the author only when you press **Send**. What is sent is in [PRIVACY.md](PRIVACY.md).
+
 ## 0.7.3
 
 - **Updates from the app itself.** When a new version is out, the button **Update** appears at the top of the main screen.

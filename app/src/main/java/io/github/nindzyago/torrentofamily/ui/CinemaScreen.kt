@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Connection
+import io.github.nindzyago.torrentofamily.data.Ideas
 import io.github.nindzyago.torrentofamily.data.LibraryState
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
@@ -106,6 +107,7 @@ private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen
     Favorites(R.string.header_favorites, Icon.Heart, Screen.FavoritesGrid),
     Voice(R.string.header_voice, Icon.Mic, Screen.Voice, small = true),
     Frame(R.string.header_frame, Icon.Frame, Screen.Frame, small = true),
+    Idea(R.string.header_idea, Icon.Bulb, Screen.Idea, small = true),
     Settings(R.string.header_settings, Icon.Gear, Screen.Settings, small = true),
 }
 
@@ -117,7 +119,8 @@ private sealed interface HeaderButton {
     data object Update : HeaderButton
 }
 
-private val WaysOut: List<HeaderButton> = HeaderPill.entries.map(HeaderButton::Go)
+private val WaysOut: List<HeaderButton> =
+    HeaderPill.entries.filter { it != HeaderPill.Idea || Ideas.AVAILABLE }.map(HeaderButton::Go)
 
 /** What is not always there comes last, so that the other buttons keep their numbers. */
 private fun headerButtons(switch: Boolean, update: Boolean): List<HeaderButton> =
@@ -435,8 +438,8 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
 private fun BoxScope.Header(selected: Int, buttons: List<HeaderButton>, connection: Connection, show: Show?) {
     // a small button that says its name leaves no room for this one's
     val roomy = show == null && (buttons.getOrNull(selected) as? HeaderButton.Go)?.pill?.small != true
-    // one more button fits when all of them move closer together
-    val tight = HeaderButton.Update in buttons
+    // the button for updates and the switch fit when all of them move closer together
+    val tight = HeaderButton.Update in buttons || show != null
     val sides = if (tight) 11.dp else 14.dp
     Row(
         Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = ScreenGutter, end = ScreenGutter, top = 22.dp),

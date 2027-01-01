@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.nindzyago.torrentofamily.data.Favorites
 import io.github.nindzyago.torrentofamily.data.Hidden
 import io.github.nindzyago.torrentofamily.data.History
+import io.github.nindzyago.torrentofamily.data.Ideas
 import io.github.nindzyago.torrentofamily.data.Library
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Progress
@@ -26,6 +27,7 @@ class Services(
     val settings: Settings,
     val progress: Progress,
     val updates: Updates,
+    val ideas: Ideas,
     /** for what must be finished when its screen is closed */
     val scope: CoroutineScope,
 ) {
@@ -76,6 +78,8 @@ sealed interface Screen {
     /** A new version of the app. */
     data object Update : Screen
     data object Voice : Screen
+    /** Says an idea for the app to its author. */
+    data object Idea : Screen
     data object Frame : Screen
     /** Opens on the item with the path [start] (null: the first one); [play] starts the show at once. */
     data class Viewer(
