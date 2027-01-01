@@ -86,7 +86,12 @@ internal fun BoxScope.ViewerCaptions(v: Viewer, title: String, awake: Boolean, c
     if (waiting || (v.inVideo && !v.playing && awake)) PlaySign(Modifier.align(Alignment.Center))
 
     Fade(open) { if (item != null) InfoPanel(v, item) }
-    Fade(!open && awake && item != null && (v.inVideo || v.show)) { if (item != null) Playback(v, item) }
+    val turned = v.justTurned && !v.inVideo
+    Fade(!open && awake && item != null && !turned && (v.inVideo || v.show)) { if (item != null) Playback(v, item) }
+    Fade(!open && awake && turned) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(140.dp).background(BottomShade))
+        Text(stringResource(R.string.viewer_turned), Modifier.offset(ScreenGutter, 470.dp), color = Color.White, fontSize = Type.Body, maxLines = 1)
+    }
 
     val note = noteOf(v, connection)
     if (note != null) {
@@ -195,6 +200,7 @@ private fun BoxScope.InfoPanel(v: Viewer, item: MediaItem) {
             when (action) {
                 ViewerAction.Favorite ->
                     Pill(stringResource(if (liked) R.string.viewer_favorite_remove else R.string.viewer_favorite_add), i == lit, icon = if (liked) Icon.HeartFilled else Icon.Heart)
+                ViewerAction.Turn -> Pill(stringResource(R.string.viewer_turn), i == lit, icon = Icon.Turn)
                 ViewerAction.Cover -> {
                     val film = v.film
                     val chosen = film != null && (choices.covers[film.path] ?: film.frames.firstOrNull()?.path) == item.path

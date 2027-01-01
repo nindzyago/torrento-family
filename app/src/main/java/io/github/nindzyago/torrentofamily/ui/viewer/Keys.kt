@@ -30,6 +30,8 @@ internal data class Moment(
     /** a video that was started and has not ended: the arrows seek in it instead of turning pages */
     val inVideo: Boolean = false,
     val playing: Boolean = false,
+    /** a photo is on the screen */
+    val photo: Boolean = false,
     val panel: Panel = Panel.Hidden,
     /** the chosen button and how many there are */
     val action: Int = 0,
@@ -47,6 +49,8 @@ internal sealed interface Act {
     data class Step(val by: Int) : Act
     data class Seek(val toMs: Long) : Act
     data object Toggle : Act
+    /** Turns the photo by a quarter. */
+    data object Turn : Act
     data class Open(val panel: Panel) : Act
     data class Choose(val action: Int) : Act
     data class Press(val action: Int) : Act
@@ -78,7 +82,8 @@ internal fun decide(key: RemoteKey, m: Moment): Act = when (key) {
     RemoteKey.Up -> when (m.panel) {
         Panel.Actions -> Act.Open(Panel.Strip)
         Panel.Strip -> Act.Open(Panel.Hidden)
-        Panel.Hidden -> Act.Wake
+        // in a running show the key only wakes the captions, and a held one must not spin the photo
+        Panel.Hidden -> if (m.photo && !m.playing && m.repeat == 0) Act.Turn else Act.Wake
     }
     RemoteKey.Left -> sideways(-1, m)
     RemoteKey.Right -> sideways(1, m)

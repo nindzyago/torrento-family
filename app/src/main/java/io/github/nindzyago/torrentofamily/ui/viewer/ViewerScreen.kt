@@ -87,7 +87,7 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
         delay(SEEN_MS)
         v.place?.let { services.history.seen(it, screen.title, item) }
     }
-    LaunchedEffect(v, v.item?.path, online) { v.showItem() }
+    LaunchedEffect(v, v.item?.path, v.turn, online) { v.showItem() }
     LaunchedEffect(v, v.item?.path, v.playing) { v.drive() }
     LaunchedEffect(v, v.item?.path, v.playing, v.show, v.complete, v.panel == Panel.Hidden, v.error) { v.runShow() }
     LaunchedEffect(v) { player.state.collect { v.onVideo(it) } }
