@@ -2,6 +2,7 @@
 <!-- main screen, folders, grid, sign-in, settings -->
 <resources>
     <!-- main screen -->
+    <string name="tab_home">Home</string>
     <string name="header_folders">Folders</string>
     <string name="header_idea">Idea</string>
     <string name="header_voice">Voice</string>

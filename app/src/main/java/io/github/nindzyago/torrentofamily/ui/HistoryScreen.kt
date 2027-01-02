@@ -30,7 +30,8 @@ import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Visit
 import io.github.nindzyago.torrentofamily.ui.viewer.RemoteKey
 
-internal class HistoryState {
+internal class HistoryState : WithHeader {
+    override var header by mutableIntStateOf(-1)
     var index by mutableIntStateOf(0)
     /** The folder under the highlight: when it is opened it becomes the first one, and the highlight goes with it. */
     var key by mutableStateOf<String?>(null)
@@ -49,9 +50,19 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
     val hidden by services.hidden.paths.collectAsState()
     val archive by services.library.state.collectAsState()
     val at = visits.whereIs(state.key, state.index) { it.path }.coerceAtLeast(0)
-    val onClear = state.onClear && visits.isNotEmpty()
+    val buttons = headerButtons()
+    val header = state.header.coerceAtMost(buttons.lastIndex)
+    val onClear = state.onClear && visits.isNotEmpty() && header < 0
 
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
+        val lit = state.header.coerceAtMost(buttons.lastIndex)
+        if (lit >= 0 && key != RemoteKey.Back) {
+            pressInHeader(buttons, lit, key, repeat, Tab.Recent, nav, services.settings)?.let {
+                state.header = it
+                state.onClear = false
+            }
+            return true
+        }
         when (key) {
             RemoteKey.Back -> nav.back()
             RemoteKey.Ok -> when {
@@ -66,8 +77,11 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
                 }
             }
             RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down, RemoteKey.Next, RemoteKey.Previous -> when {
-                visits.isEmpty() -> Unit
-                onClear -> if (key == RemoteKey.Down && repeat == 0) state.onClear = false
+                visits.isEmpty() -> if (key == RemoteKey.Up && repeat == 0) state.header = Tab.Recent.ordinal
+                onClear -> if (repeat == 0) {
+                    if (key == RemoteKey.Down) state.onClear = false
+                    if (key == RemoteKey.Up) state.header = Tab.Recent.ordinal
+                }
                 else -> {
                     val to = moveInGrid(at, visits.size, key, repeat, COLUMNS)
                     if (to == TO_BUTTONS) state.onClear = true else {
@@ -82,7 +96,7 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
     }
 
     fun onHold(): Boolean {
-        if (onClear) return false
+        if (onClear || state.header >= 0) return false
         val visit = visits.getOrNull(at) ?: return false
         // the next one comes under the highlight
         state.index = at
@@ -92,12 +106,12 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
     }
 
     val clear = stringResource(R.string.history_clear)
-    val label = if (visits.isEmpty()) stringResource(R.string.history_empty) else if (onClear) clear else visits[at].title
+    val label = if (header >= 0) stringResource(buttons[header].label) else if (visits.isEmpty()) stringResource(R.string.history_empty) else if (onClear) clear else visits[at].title
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
         if (visits.isEmpty()) {
-            Message(stringResource(R.string.history_empty), stringResource(R.string.history_empty_hint), stringResource(R.string.back), true)
+            Message(stringResource(R.string.history_empty), stringResource(R.string.history_empty_hint), stringResource(R.string.back), header < 0)
         } else {
-            CursorGrid(visits.size, { visits[it].path }, { at }, { !onClear }, Modifier.padding(top = 94.dp).fillMaxSize(), COLUMNS, ROWS, 124.dp) { i, focused, tile ->
+            CursorGrid(visits.size, { visits[it].path }, { at }, { !onClear && header < 0 }, Modifier.padding(top = 106.dp).fillMaxSize(), COLUMNS, ROWS, 124.dp) { i, focused, tile ->
                 val visit = visits[i]
                 val picture = visit.last?.takeIf { it.path !in hidden } ?: visit.cover?.takeIf { it.path !in hidden }
                 PictureTile(picture, focused, tile, liked = visit.path in LocalLiked.current, empty = Icon.Folder) {
@@ -109,19 +123,17 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
                 }
             }
         }
-        Heading(
-            stringResource(R.string.header_history), 28.sp,
-            Modifier.offset(ScreenGutter, 20.dp),
-        )
         if (visits.isNotEmpty()) {
             Text(
                 connectionText(archive.connection(visits[at].path.removePrefix(LOOSE))) ?: if (onClear) "" else placeText(visits[at].path.removePrefix(LOOSE)) + " · " + stringResource(R.string.history_hint),
                 fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(ScreenGutter, 60.dp).width(640.dp),
+                modifier = Modifier.offset(ScreenGutter, 77.dp).width(640.dp),
             )
-            Pill(clear, onClear, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 30.dp), icon = Icon.Trash, sides = 14.dp)
+            Pill(clear, onClear, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp), icon = Icon.Trash, sides = 14.dp)
         }
         LoadingBar()
+        // last: the name of an icon comes up over what is under it
+        Header(header, buttons, Tab.Recent)
     }
 }
 

@@ -50,7 +50,8 @@ import io.github.nindzyago.torrentofamily.ui.viewer.quiet
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-internal class FoldersState {
+internal class FoldersState : WithHeader {
+    override var header by mutableIntStateOf(-1)
     val folder = OpenFolder()
     var index by mutableIntStateOf(0)
     var key by mutableStateOf<String?>(null)
@@ -67,6 +68,7 @@ private val AboutColor = Color(0xFFB9BDC8)
 /**
  * The catalogue: folders on the left, what is inside the highlighted one on the right. Right and left go through the
  * levels, OK shows the highlighted folder as films (see [InsideScreen]) or, when there are no folders in it, its pictures.
+ * The whole archive is one of the screens with the header, see [Tab].
  */
 @Composable
 internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
@@ -83,6 +85,8 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val row = rows.getOrNull(at)
     val failed = folder.failed
     val empty = folder.page != null && rows.isEmpty()
+    val buttons = if (path == ARCHIVE) headerButtons() else emptyList()
+    val header = state.header.coerceAtMost(buttons.lastIndex)
     // the highlight belongs to what is seen: a folder that comes in front of it later must not slip under it
     LaunchedEffect(row?.key, state.key) {
         if (row != null && rows.none { it.key == state.key }) {
@@ -107,8 +111,13 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
             state.index = to.coerceIn(0, rows.lastIndex)
             state.key = rows[state.index].key
         }
+        val lit = state.header.coerceAtMost(buttons.lastIndex)
+        if (lit >= 0 && key != RemoteKey.Back) {
+            pressInHeader(buttons, lit, key, repeat, Tab.Folders, nav, settings)?.let { state.header = it }
+            return true
+        }
         when (key) {
-            RemoteKey.Up -> go(here - 1)
+            RemoteKey.Up -> if (here > 0 && !failed) go(here - 1) else if (repeat == 0 && buttons.isNotEmpty()) state.header = Tab.Folders.ordinal
             RemoteKey.Down -> go(here + 1)
             RemoteKey.Next -> go(here + VISIBLE - 1)
             RemoteKey.Previous -> go(here - VISIBLE + 1)
@@ -140,7 +149,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val hearts = LocalHearts.current
     // before the first answer nothing is known but the path
     fun onHold(): Boolean =
-        !failed && folder.page != null && node != null && row != null && row.kind != FolderRow.Kind.Loose && hearts.toggle(whole ?: folder.page?.node ?: node)
+        state.header < 0 && !failed && folder.page != null && node != null && row != null && row.kind != FolderRow.Kind.Loose && hearts.toggle(whole ?: folder.page?.node ?: node)
 
     val about = if (row == null || node == null) "" else listOfNotNull(
         if (row.kind == FolderRow.Kind.Folder) node.dates() else rowTitle(row),
@@ -150,28 +159,32 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
     val title = if (path == ARCHIVE && row?.kind != FolderRow.Kind.Folder) stringResource(R.string.all_folders) else node?.title.orEmpty()
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
     val label = when {
+        header >= 0 -> stringResource(buttons[header].label)
         failed -> stringResource(errorButton(folder.error))
         empty -> stringResource(if (show == Show.All) R.string.album_empty else show.nothing)
         else -> "$title, $about"
     }
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, Modifier.background(Palette.Bg), onHold = @DontMemoize { onHold() }) {
-        Box(Modifier.offset(ScreenGutter, 24.dp)) { Logo(32.dp) }
         val note = connectionText(connection)
         val only = onlyText(show)
-        if (note != null) ConnectionNote(note, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp))
+        if (buttons.isEmpty()) Box(Modifier.offset(ScreenGutter, 24.dp)) { Logo(32.dp) }
+        if (buttons.isNotEmpty()) Unit
+        else if (note != null) ConnectionNote(note, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp))
         else if (only != null) Text(only, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 31.dp), fontSize = Type.Body, color = Palette.Accent, maxLines = 1)
         if (failed) {
-            Message(stringResource(R.string.folder_failed), errorHint(folder.error), stringResource(errorButton(folder.error)), true)
+            Message(stringResource(R.string.folder_failed), errorHint(folder.error), stringResource(errorButton(folder.error)), header < 0)
         } else if (empty) {
-            if (show == Show.All) Message(stringResource(R.string.album_empty), stringResource(R.string.album_empty_hint), stringResource(R.string.back), true)
-            else Message(stringResource(show.nothing), stringResource(R.string.no_kind_hint), stringResource(R.string.show_everything), true)
+            if (show == Show.All) Message(stringResource(R.string.album_empty), stringResource(R.string.album_empty_hint), stringResource(R.string.back), header < 0)
+            else Message(stringResource(show.nothing), stringResource(R.string.no_kind_hint), stringResource(R.string.show_everything), header < 0)
         } else {
-            Text(
+            // under the header there is no other place for what is wrong with the NAS
+            if (buttons.isNotEmpty() && note != null) ConnectionNote(note, Modifier.offset(60.dp, 82.dp).width(280.dp))
+            else Text(
                 trail(path),
                 fontSize = Type.Caption, color = Palette.Muted, maxLines = 1, overflow = TextOverflow.StartEllipsis,
                 modifier = Modifier.offset(60.dp, 82.dp).width(264.dp),
             )
-            FolderList(rows, at, Modifier.offset(ScreenGutter, 112.dp).width(276.dp).height((540 - 112).dp))
+            FolderList(rows, at, header < 0, Modifier.offset(ScreenGutter, 112.dp).width(276.dp).height((540 - 112).dp))
             if (row != null && node != null) {
                 // while it is not known what is inside there are empty places; when it is, only as many as there are pictures
                 val places = if (node.frames.isNotEmpty()) node.frames.size.coerceAtMost(PREVIEWS) else if (node.total == 0) 0 else PREVIEWS
@@ -186,6 +199,8 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
                 }
             }
         }
+        // last: the name of an icon comes up over what is under it
+        if (buttons.isNotEmpty()) Header(header, buttons, Tab.Folders)
     }
 }
 
@@ -232,7 +247,7 @@ private fun rowTitle(row: FolderRow): String = when (row.kind) {
 }
 
 @Composable
-private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier) {
+private fun FolderList(rows: List<FolderRow>, selected: Int, lit: Boolean, modifier: Modifier) {
     val top = (selected - VISIBLE / 2).coerceIn(0, (rows.size - VISIBLE).coerceAtLeast(0))
     val list = rememberLazyListState(initialFirstVisibleItemIndex = top)
     val rowPx = with(LocalDensity.current) { ROW.dp.toPx() }
@@ -244,7 +259,7 @@ private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier)
     // the padding lets the last lines come up to their places
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 48.dp), userScrollEnabled = false) {
         itemsIndexed(rows, key = { _, r -> r.key }) { i, r ->
-            val focused = i == selected
+            val focused = lit && i == selected
             val content = if (focused) Palette.OnAccent else Palette.Text
             val sign = if (focused) Palette.OnAccent else SignColor
             Row(

@@ -6,8 +6,9 @@
 
 - **Favourites are parted by folders**: pictures of one trip stand together under its name, and are looked through in the same
   order. With both photos and videos among them the switch **Photos, Videos, All** is above them, as in any album.
-- **The buttons at the top stay in their places.** The name of a button that has only an icon comes up under it instead of
-  pushing the others aside.
+- **Home, Folders and Recent are beside each other**, as in Torrento Drive: their names are at the top of all three, and coming
+  to a name with the remote is enough to go there. Favourites, voice, photo frame, ideas and settings are icons on the right.
+- **Nothing at the top jumps any more**: the name of an icon comes up under it instead of pushing the others aside.
 
 ## 0.11.0
 

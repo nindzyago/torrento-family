@@ -2,6 +2,7 @@
 <!-- main screen, folders, grid, sign-in, settings -->
 <resources>
     <!-- main screen -->
+    <string name="tab_home">Главная</string>
     <string name="header_folders">Папки</string>
     <string name="header_idea">Идея</string>
     <string name="header_voice">Голосом</string>

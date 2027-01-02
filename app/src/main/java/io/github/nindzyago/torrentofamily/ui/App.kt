@@ -81,6 +81,13 @@ internal class BackStack(root: Screen) : Nav {
         push(place(Screen.Voice, query))
     }
 
+    /** The main screen stays below the others, and Back leads to it: to its pictures, not to its header. */
+    override fun tab(tab: Tab) {
+        val home = places.first()
+        (home.state as? CinemaState)?.let { it.spot = it.spot.copy(header = if (tab == Tab.Home) tab.ordinal else -1) }
+        places = if (home.screen == tab.screen) listOf(home) else listOf(home, place(tab.screen).also { (it.state as? WithHeader)?.header = tab.ordinal })
+    }
+
     override fun back() {
         if (places.size > 1) places = places.dropLast(1) else leave()
     }

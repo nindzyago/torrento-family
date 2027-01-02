@@ -73,7 +73,7 @@ An ordinary remote is enough: arrows, OK and Back.
 | Main screen | ↑ ↓ | another trip |
 | | ← → | another picture of this trip |
 | | OK | open the picture; on the tiles at the end of the row: all photos, all videos or the folders |
-| | Back | to the buttons at the top: folders, recent, favourites, voice, photo frame, settings |
+| | Back | to the top of the screen: **Home**, **Folders**, **Recent**, and on the right favourites, voice, photo frame, idea, settings |
 | Looking at a photo | ← → | another picture |
 | | OK | show one after another, OK again: pause |
 | | ↑ | turn the photo by a quarter; it stays turned |
