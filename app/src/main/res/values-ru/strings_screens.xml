@@ -41,6 +41,8 @@
     <string name="heart_folder">Папка теперь в избранном</string>
     <string name="heart_off">Убрано из избранного</string>
     <string name="part_folders">Папки, %1$s</string>
+    <!-- a folder above its pictures: "Kenya, 12" -->
+    <string name="part_folder">%1$s, %2$s</string>
     <string name="part_items">Фото и видео, %1$s</string>
     <string name="show_photos">Фото</string>
     <string name="show_videos">Видео</string>

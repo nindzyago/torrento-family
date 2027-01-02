@@ -45,7 +45,7 @@ internal class BackStack(root: Screen) : Nav {
             is Screen.Folders -> FoldersState()
             is Screen.Inside -> InsideState()
             is Screen.Grid -> GridState(screen.show, screen.start)
-            Screen.FavoritesGrid -> GridState()
+            Screen.FavoritesGrid -> GridState(parted = true)
             Screen.History -> HistoryState()
             is Screen.Cleanup -> CleanupState()
             is Screen.HiddenGrid -> HiddenState(screen.delete)

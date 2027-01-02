@@ -18,7 +18,7 @@ boxes with 2 GB of memory.
   Final Cut libraries open as albums of their original clips.
 - **Viewer** for photos (JPEG, HEIC, PNG, WebP, CR2 previews) and videos of phones, cameras, drones
   and camcorders, through the hardware decoders of the box.
-- **Favourites**: hold OK on a photo, a video or a folder. They say where a picture is from and open its folder.
+- **Favourites**: hold OK on a photo, a video or a folder. They are parted by folders and open the folder of a picture.
 - **Clean-up**: give hearts to the best of a folder and hide the rest. Hidden files can be brought back, or deleted
   in a separate step.
 - **Several sources** together: more than one NAS, network folders, a folder on the box or on a USB stick.

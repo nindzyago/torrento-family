@@ -41,6 +41,8 @@
     <string name="heart_folder">The folder is in favourites now</string>
     <string name="heart_off">Removed from favourites</string>
     <string name="part_folders">Folders, %1$s</string>
+    <!-- a folder above its pictures: "Kenya, 12" -->
+    <string name="part_folder">%1$s, %2$s</string>
     <string name="part_items">Photos and videos, %1$s</string>
     <string name="show_photos">Photos</string>
     <string name="show_videos">Videos</string>

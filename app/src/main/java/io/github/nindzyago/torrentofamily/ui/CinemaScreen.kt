@@ -99,7 +99,7 @@ private class CinemaPage(val film: Node?, val loose: List<MediaItem>? = null) {
 /** What stands after the pictures of a film. */
 private enum class FilmEnd(val show: Show) { All(Show.All), Photos(Show.Photos), Videos(Show.Videos), Folders(Show.All) }
 
-/** [small]: only the icon, unless the highlight is on it. */
+/** [small]: only the icon; its name comes up under it, see [Named]. */
 private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen, val small: Boolean = false) {
     Folders(R.string.header_folders, Icon.Folder, Screen.Folders(ARCHIVE)),
     History(R.string.header_history, Icon.Clock, Screen.History),
@@ -429,12 +429,10 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
 
 /**
  * Logo on the left, buttons on the right, and under them what is wrong with the NAS, when something is. With the switch
- * for the whole app ([show] is what it stands on) all other buttons are icons, and the highlighted one says its name.
+ * for the whole app ([show] is what it stands on) all other buttons are icons. No button changes its width under the highlight.
  */
 @Composable
 private fun BoxScope.Header(selected: Int, buttons: List<HeaderButton>, connection: Connection, show: Show?) {
-    // a small button that says its name leaves no room for this one's
-    val roomy = show == null && (buttons.getOrNull(selected) as? HeaderButton.Go)?.pill?.small != true
     // the button for updates and the switch fit when all of them move closer together
     val tight = HeaderButton.Update in buttons || show != null
     val sides = if (tight) 11.dp else 14.dp
@@ -448,13 +446,21 @@ private fun BoxScope.Header(selected: Int, buttons: List<HeaderButton>, connecti
         buttons.forEachIndexed { i, button ->
             val lit = i == selected
             when (button) {
-                is HeaderButton.Go -> Pill(if (show == null && !button.pill.small || lit) stringResource(button.pill.label) else null, lit, icon = button.pill.icon, sides = sides)
+                is HeaderButton.Go -> {
+                    val name = stringResource(button.pill.label)
+                    val small = show != null || button.pill.small
+                    Named(name.takeIf { small && lit }) { Pill(name.takeIf { !small }, lit, icon = button.pill.icon, sides = sides) }
+                }
                 is HeaderButton.Only -> Pill(stringResource(button.show.label), lit, Modifier.padding(start = if (button.show.ordinal == 0) 14.dp else 0.dp), sides = sides, selected = button.show == show)
-                HeaderButton.Update -> Pill(if (roomy || lit) stringResource(R.string.update_button) else null, lit, icon = Icon.Download, sides = sides, sign = Palette.Accent)
+                HeaderButton.Update -> {
+                    val name = stringResource(R.string.update_button)
+                    Named(name.takeIf { show != null && lit }) { Pill(name.takeIf { show == null }, lit, icon = Icon.Download, sides = sides, sign = Palette.Accent) }
+                }
             }
         }
     }
-    connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp)) }
+    // below the name of a button, which may come up at any moment
+    connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 94.dp)) }
 }
 
 /** Inside a folder: where it is on the left, which of its films this is on the right; [page] is -1 while there are none. */

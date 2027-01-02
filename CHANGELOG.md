@@ -2,6 +2,13 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.12.0
+
+- **Favourites are parted by folders**: pictures of one trip stand together under its name, and are looked through in the same
+  order. With both photos and videos among them the switch **Photos, Videos, All** is above them, as in any album.
+- **The buttons at the top stay in their places.** The name of a button that has only an icon comes up under it instead of
+  pushing the others aside.
+
 ## 0.11.0
 
 - **Themes**: **Settings → Appearance** has three. *Classic* is the look from before the last version, with round buttons, and it is

@@ -35,9 +35,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -175,6 +177,29 @@ internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier
             if (text != null) Spacer(Modifier.width(8.dp))
         }
         if (text != null) Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = content, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * A button that shows only its icon says its [name] below itself, over whatever is there: in the button the name would make it
+ * wider and push its neighbours aside with every step of the highlight. Null: nothing to say now.
+ */
+@Composable
+internal fun Named(name: String?, button: @Composable () -> Unit) {
+    Box {
+        button()
+        if (name != null) Text(
+            name, fontSize = Type.Caption, fontWeight = FontWeight.Medium, color = Palette.Text, maxLines = 1, softWrap = false,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                // takes up no room
+                .layout { text, _ ->
+                    val placed = text.measure(Constraints())
+                    layout(0, 0) { placed.place(-placed.width / 2, 6.dp.roundToPx()) }
+                }
+                .background(Color(0xB80B0C10), Radius.Button)
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+        )
     }
 }
 
