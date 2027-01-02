@@ -22,7 +22,10 @@ class TurnsTest {
         val turns = Turns(Store(file()))
         val seen = List(5) { turns.turn(photo); turns.of(photo) }
         assertEquals(listOf(1, 2, 3, 0, 1), seen)
-        waitFor(Turns.encode(listOf(Turn(photo.path, 10, 20, 1))))
+        // the file is written in the background and had one quarter in it before: a second photo tells the last text from the first
+        val other = photo.copy(path = "/Media/b.jpg")
+        turns.turn(other)
+        waitFor(Turns.encode(listOf(Turn(photo.path, 10, 20, 1), Turn(other.path, 10, 20, 1))))
         assertEquals(1, Turns(Store(file())).of(photo))
     }
 
