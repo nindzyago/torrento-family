@@ -30,3 +30,6 @@ internal fun placeIn(fresh: List<MediaItem>, keep: String?, index: Int): Int {
     val at = if (keep == null) -1 else fresh.indexOfFirst { it.path == keep }
     return if (at >= 0) at else index.coerceIn(0, (fresh.size - 1).coerceAtLeast(0))
 }
+
+/** Where the viewer stands when the item [gone] is taken out of its list and [left] are left: the next one takes the place. */
+internal fun indexWithout(gone: Int, index: Int, left: Int): Int = (if (gone < index) index - 1 else index).coerceIn(0, (left - 1).coerceAtLeast(0))

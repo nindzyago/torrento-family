@@ -190,6 +190,14 @@
     <string name="delete_all">Delete all, %1$s</string>
     <string name="delete_title">Delete %1$s from the NAS?</string>
     <string name="delete_text">The app cannot bring them back. If the NAS has a recycle bin, the files go there. What Final Cut projects need is not deleted. Notes of editors beside the files (.xmp, .aae) go too.</string>
+    <!-- one file, from the viewer -->
+    <string name="delete_this_photo">Delete this photo from the NAS?</string>
+    <string name="delete_this_video">Delete this video from the NAS?</string>
+    <string name="delete_this_liked">It is among your favourites.</string>
+    <string name="delete_this_copies">Copies of this file that lie beside it will stay.</string>
+    <string name="delete_this_text">The app cannot bring it back. If the NAS has a recycle bin, the file goes there.</string>
+    <string name="delete_this_stays">The file is still there.</string>
+    <string name="delete_busy">Other files are still being deleted. Try again in a minute.</string>
     <string name="deleting">Deleting: %1$s of %2$s</string>
     <string name="deleting_hint">You can close this screen, the deletion goes on.</string>
     <string name="deleted_count">Files deleted: %1$s</string>

@@ -14,6 +14,7 @@
     <string name="viewer_light">Лёгкая копия</string>
     <string name="viewer_light_playing">лёгкая копия</string>
     <string name="viewer_restart">С начала</string>
+    <string name="viewer_delete_hint">Держать «Назад»: удалить файл</string>
     <string name="viewer_loading">Загружаю…</string>
     <string name="viewer_empty">Здесь нет фото и видео</string>
     <string name="viewer_failed">Не получилось прочитать папку. OK — ещё раз</string>

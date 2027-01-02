@@ -2,6 +2,11 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.13.0
+
+- **Delete what you are looking at**: hold **Back** on a photo or a video in the viewer. The app asks first, with **Cancel**
+  highlighted, and goes on to the next one. If the NAS refuses, the file stays where it was and the app says why.
+
 ## 0.12.1
 
 - **Recent**: the button that clears the list is on the left, so the names of the icons no longer cover it.

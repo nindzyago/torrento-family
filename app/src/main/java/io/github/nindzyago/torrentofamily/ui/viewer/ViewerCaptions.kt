@@ -210,6 +210,7 @@ private fun BoxScope.InfoPanel(v: Viewer, item: MediaItem) {
             }
         }
     }
+    Text(stringResource(R.string.viewer_delete_hint), Modifier.offset(ScreenGutter, 513.dp), color = Color(0xFFB9BDC8), fontSize = Type.Caption, maxLines = 1)
 }
 
 /** "IMG_0001.MOV · 14 апреля 2026 г. · 85 МБ · 0:27" */

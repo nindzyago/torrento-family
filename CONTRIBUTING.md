@@ -61,7 +61,7 @@ adb shell am start -n io.github.nindzyago.torrentofamily.debug/io.github.nindzya
 ## Rules of the house
 
 - **The archive is somebody's memories.** The only thing that may change it is `Fs::remove`, only for files the user
-  has hidden before (and notes of editors and light copies that belonged to them), and only after a question. Do not add another way to write, move or delete.
+  has hidden before, or has asked to delete in the viewer, which hides them first (and notes of editors and light copies that belonged to them), and only after a question. Do not add another way to write, move or delete.
 - **Nothing is sent unasked.** The app talks to the user's own storage, and to GitHub only to look for a new version and to download it, which
   can be turned off: no statistics, no crash reports. The one server of ours takes an idea when the user presses Send, see
   [PRIVACY.md](PRIVACY.md).

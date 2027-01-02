@@ -26,7 +26,7 @@ boxes with 2 GB of memory.
 - **Ideas by voice**: the light bulb at the top. Say what the app is missing, check the text and send it to the author
   ([what is sent](PRIVACY.md)).
 - **Careful with the archive.** The app does not write, move or rename anything on the NAS. The one thing it can do is
-  delete files that you have hidden yourself, after a question. Favourites, covers, turned photos and small pictures are kept on the box.
+  delete files that you have hidden yourself or the one on the screen, always after a question. Favourites, covers, turned photos and small pictures are kept on the box.
 
 Not there yet: a PIN, a timeline and a map, DV, ProRes and DivX 3 videos.
 
@@ -80,6 +80,7 @@ An ordinary remote is enough: arrows, OK and Back.
 | Watching a video | ← → | 10 seconds back or forward |
 | | OK | pause |
 | Viewer | ↓ | a strip of pictures, ↓ again: add to favourites, turn the photo, make it the cover |
+| | hold Back | delete this file from the NAS, after a question |
 | A photo, a video or a folder | hold OK | into favourites or out of them |
 
 Name your folders as you like. A year and a month in the name (`2024-05 Mountains`) are shown as the date of the trip.

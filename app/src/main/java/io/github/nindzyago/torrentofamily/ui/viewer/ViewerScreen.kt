@@ -39,6 +39,7 @@ import io.github.nindzyago.torrentofamily.ui.LocalHearts
 import io.github.nindzyago.torrentofamily.ui.LocalServices
 import io.github.nindzyago.torrentofamily.ui.Nav
 import io.github.nindzyago.torrentofamily.ui.Palette
+import io.github.nindzyago.torrentofamily.ui.QuestionWindow
 import io.github.nindzyago.torrentofamily.ui.RemoteSurface
 import io.github.nindzyago.torrentofamily.ui.Screen
 import io.github.nindzyago.torrentofamily.ui.ViewSource
@@ -70,6 +71,9 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
             openFolder = { item -> go.open(folderOf(item)) },
         ).also { leaving[0] = it }
     }
+    val removal = remember(v) { Removal(v, services) }
+    DisposableEffect(removal) { onDispose { removal.closed = true } }
+    val window = removal.window { v.press(RemoteKey.Back, 0) }
     val library by services.library.state.collectAsState()
     val connection = library.connection(v.item?.path.orEmpty())
     val online = connection == Connection.Online
@@ -124,16 +128,17 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
     }
 
     // for boxes that do not send Back as a key
-    BackHandler { v.press(RemoteKey.Back, 0) }
+    BackHandler { if (window != null) window.back() else v.press(RemoteKey.Back, 0) }
 
     RemoteSurface(
-        label = v.item?.name ?: screen.title,
+        label = window?.label(removal.answer) ?: v.item?.name ?: screen.title,
         onKey = { key, repeat ->
-            v.press(key, repeat)
+            if (window != null) removal.answer = window.press(key, repeat, removal.answer) else v.press(key, repeat)
             true
         },
         modifier = Modifier.background(Palette.Bg),
-        onHold = { v.item?.let { hearts.toggle(it) } ?: false },
+        onHold = { if (window != null) false else v.item?.let { hearts.toggle(it) } ?: false },
+        onHoldBack = removal::ask,
     ) {
         VideoLayer(v)
         if (!v.front) {
@@ -144,6 +149,7 @@ fun ViewerScreen(screen: Screen.Viewer, nav: Nav, onLeft: (MediaItem) -> Unit) {
         }
         if (v.isLate) Box(Modifier.fillMaxSize().background(Color(0x8C0B0C10)))
         ViewerCaptions(v, screen.title, captions, connection)
+        if (window != null) QuestionWindow(window, removal.answer)
     }
 }
 
