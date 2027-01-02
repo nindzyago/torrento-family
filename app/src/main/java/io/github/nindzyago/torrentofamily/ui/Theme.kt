@@ -197,8 +197,9 @@ internal fun Named(name: String?, button: @Composable () -> Unit) {
                     val placed = text.measure(Constraints())
                     layout(0, 0) { placed.place(-placed.width / 2, 6.dp.roundToPx()) }
                 }
-                .background(Color(0xB80B0C10), Radius.Button)
-                .padding(horizontal = 10.dp, vertical = 2.dp),
+                // solid: there may be another button under it
+                .background(Color(0xFF262A36), Radius.Button)
+                .padding(horizontal = 10.dp, vertical = 3.dp),
         )
     }
 }
