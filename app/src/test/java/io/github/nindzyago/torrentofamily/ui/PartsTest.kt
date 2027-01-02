@@ -19,6 +19,13 @@ class PartsTest {
         assertEquals(emptyList<MediaItem>(), byTrip(emptyList()))
     }
 
+    @Test fun `a folder without a name of its own gives way to the one in it`() {
+        assertEquals("/M/Children/Фото/2005", tripOf("/M/Children/Фото/2005/May/a.jpg"))
+        assertEquals("2005", tripName("/M/Children/Photos/2005/a.jpg"))
+        assertEquals("nothing else to call it", "/M/Children", tripOf("/M/Children/Photos/a.jpg"))
+        assertEquals("/M/Trips/Kenya", tripOf("/M/Trips/Kenya/Day 1/a.jpg"))
+    }
+
     @Test fun `folders of the same name are told apart`() {
         assertEquals(listOf("Trips / 2020", "Home / 2020", "Kenya"), partNames(listOf(FolderPart("/M/Trips/2020", 1), FolderPart("/M/Home/2020", 1), FolderPart("/M/Trips/Kenya", 1))))
     }

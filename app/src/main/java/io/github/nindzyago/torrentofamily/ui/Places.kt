@@ -25,8 +25,16 @@ internal fun homeOf(file: String): String {
 /** The name of a folder as people see it. */
 internal fun folderName(path: String): String = path.trimEnd('/').substringAfterLast('/').removeSuffix(".fcpbundle")
 
-/** The folder of the trip or the library a file belongs to: "/Media/Trips/Kenya" also for what lies in "Day 1" of it. */
-internal fun tripOf(file: String): String = homeOf(file).split('/').take(4).joinToString("/")
+/**
+ * The folder of the trip or the library a file belongs to: "/Media/Trips/Kenya" also for what lies in "Day 1" of it. A folder
+ * like "Photos" has no name of its own, so the next one in it counts: "/Media/Children/Photos/2005".
+ */
+internal fun tripOf(file: String): String {
+    val parts = homeOf(file).split('/')
+    var n = 4
+    while (n < parts.size && NAMELESS.matches(parts[n - 1])) n++
+    return parts.take(n).joinToString("/")
+}
 
 /** Its name, to be seen in one line: "Kenya" and not "Day 1". */
 internal fun tripName(file: String): String = folderName(tripOf(file))
