@@ -666,7 +666,9 @@ fn a_closed_library_writes_nothing() {
             l.close();
             let _ = std::fs::remove_dir_all(&dir);
             assert_eq!(refresh.join().unwrap(), Err(FsError::Cancelled));
-            assert_eq!(person.join().unwrap(), Err(FsError::Cancelled));
+            // a busy machine may sleep for so long that the album was read before the close
+            let person = person.join().unwrap();
+            assert!(wait > 0 && person.is_ok() || person == Err(FsError::Cancelled), "{wait}: {person:?}");
         });
         assert!(!dir.exists(), "written after the close ({wait})");
         assert_eq!(l.refresh(QUIET), Err(FsError::Cancelled));

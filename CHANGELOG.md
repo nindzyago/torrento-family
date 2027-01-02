@@ -2,6 +2,10 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.12.1
+
+- **Recent**: the button that clears the list is on the left, so the names of the icons no longer cover it.
+
 ## 0.12.0
 
 - **Favourites are parted by folders**: pictures of one trip stand together under its name, and are looked through in the same
