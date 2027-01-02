@@ -4,6 +4,8 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -124,12 +126,16 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
             }
         }
         if (visits.isNotEmpty()) {
-            Text(
-                connectionText(archive.connection(visits[at].path.removePrefix(LOOSE))) ?: if (onClear) "" else placeText(visits[at].path.removePrefix(LOOSE)) + " · " + stringResource(R.string.history_hint),
-                fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(ScreenGutter, 77.dp).width(640.dp),
-            )
-            Pill(clear, onClear, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp), icon = Icon.Trash, sides = 14.dp)
+            // on the left: under the icons on the right their names come up
+            Row(Modifier.offset(ScreenGutter, 68.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill(clear, onClear, icon = Icon.Trash, sides = 14.dp)
+                Spacer(Modifier.width(18.dp))
+                Text(
+                    connectionText(archive.connection(visits[at].path.removePrefix(LOOSE))) ?: if (onClear) "" else placeText(visits[at].path.removePrefix(LOOSE)) + " · " + stringResource(R.string.history_hint),
+                    fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(420.dp),
+                )
+            }
         }
         LoadingBar()
         // last: the name of an icon comes up over what is under it
