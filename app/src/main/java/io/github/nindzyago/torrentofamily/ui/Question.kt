@@ -93,7 +93,7 @@ internal fun deletionWindow(deletion: Deletion, onStop: () -> Unit, onLeave: () 
         )
     }
     val lines = buildList {
-        val reasons = deletion.left.entries.groupBy({ reason(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val reasons = deletion.left.entries.groupBy({ leftBecause(it.key) }, { it.value }).mapValues { it.value.sum() }
         reasons.forEach { (text, n) -> add(stringResource(text, grouped(n))) }
         if (deletion.stopped) add(stringResource(R.string.deleted_stopped, grouped(deletion.total - deletion.done)))
         if (deletion.deleted < deletion.total) add(stringResource(R.string.deleted_rest))
@@ -105,7 +105,7 @@ internal fun deletionWindow(deletion: Deletion, onStop: () -> Unit, onLeave: () 
 }
 
 /** Why files are still there. */
-private fun reason(code: String): Int = when (code) {
+internal fun leftBecause(code: String): Int = when (code) {
     "denied" -> R.string.left_denied
     "changed" -> R.string.left_changed
     "kept" -> R.string.left_kept

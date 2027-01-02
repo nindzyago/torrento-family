@@ -288,6 +288,35 @@ internal class Viewer(
         action = 0
     }
 
+    // ---- deletion, see Removal ----
+
+    /** Stands still while the user is asked about the picture on the screen. */
+    fun pause() {
+        playing = false
+        panel = Panel.Hidden
+        action = 0
+    }
+
+    /** Lets go of the file: the NAS does not delete one that is being read. */
+    fun release() {
+        pause()
+        closeVideo()
+        cover()
+    }
+
+    /** The file is gone: the next one takes its place, or the one before when it was the last. */
+    fun removed(path: String) {
+        val at = items.indexOfFirst { it.path == path }
+        if (at < 0) return
+        if (at == index) leaveItem()
+        val left = items.filter { it.path != path }
+        moved = true
+        index = indexWithout(at, index, left.size)
+        items = left
+        stills.remove(path)
+        if (left.isEmpty()) leave()
+    }
+
     // ---- what there is to show ----
 
     /** The frame the user pressed on is known before the album is read: show it at once. */

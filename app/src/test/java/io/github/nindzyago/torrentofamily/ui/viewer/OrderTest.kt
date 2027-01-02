@@ -48,4 +48,12 @@ class OrderTest {
         assertEquals(1, placeIn(items.take(2), "/Share/gone.jpg", 30))
         assertEquals(0, placeIn(emptyList(), null, 4))
     }
+
+    @Test fun `a deleted picture gives its place to the next one`() {
+        assertEquals("the next one", 2, indexWithout(gone = 2, index = 2, left = 4))
+        assertEquals("the last one: the one before", 3, indexWithout(gone = 4, index = 4, left = 4))
+        assertEquals("one before it is gone: the same picture", 2, indexWithout(gone = 0, index = 3, left = 4))
+        assertEquals("one after it is gone", 1, indexWithout(gone = 3, index = 1, left = 4))
+        assertEquals("nothing is left", 0, indexWithout(gone = 0, index = 0, left = 0))
+    }
 }

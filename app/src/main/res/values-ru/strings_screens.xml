@@ -194,6 +194,14 @@
     <string name="delete_all">Удалить всё, %1$s</string>
     <string name="delete_title">Удалить с NAS %1$s?</string>
     <string name="delete_text">Вернуть их из приложения будет нельзя. Если на NAS включена корзина, файлы попадут туда. То, что нужно проектам Final Cut, не удалится. Заметки программ рядом с ними (.xmp, .aae) удалятся тоже.</string>
+    <!-- one file, from the viewer -->
+    <string name="delete_this_photo">Удалить с NAS это фото?</string>
+    <string name="delete_this_video">Удалить с NAS это видео?</string>
+    <string name="delete_this_liked">Оно у тебя в избранном.</string>
+    <string name="delete_this_copies">Копии этого файла, которые лежат рядом, останутся.</string>
+    <string name="delete_this_text">Вернуть его из приложения будет нельзя. Если на NAS включена корзина, файл попадёт туда.</string>
+    <string name="delete_this_stays">Файл остался на месте.</string>
+    <string name="delete_busy">Ещё удаляются другие файлы. Попробуй через минуту.</string>
     <string name="deleting">Удаляю: %1$s из %2$s</string>
     <string name="deleting_hint">Можно закрыть этот экран, удаление продолжится.</string>
     <string name="deleted_count">Удалено файлов: %1$s</string>

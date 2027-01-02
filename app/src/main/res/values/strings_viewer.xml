@@ -14,6 +14,7 @@
     <string name="viewer_light">Light copy</string>
     <string name="viewer_light_playing">light copy</string>
     <string name="viewer_restart">From the start</string>
+    <string name="viewer_delete_hint">Hold Back: delete the file</string>
     <string name="viewer_loading">Loading…</string>
     <string name="viewer_empty">There are no photos or videos here</string>
     <string name="viewer_failed">This folder could not be read. OK to try again</string>

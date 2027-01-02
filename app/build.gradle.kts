@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.nindzyago.torrentofamily"
         minSdk = 28
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.12.1"
+        versionCode = 17
+        versionName = "0.13.0"
         // the server of ideas/, see PRIVACY.md; empty, as in every build but those of GitHub: no button for ideas
         val ideasUrl = providers.gradleProperty("ideasUrl").orElse(providers.environmentVariable("IDEAS_URL")).getOrElse("")
         buildConfigField("String", "IDEAS_URL", "\"$ideasUrl\"")
