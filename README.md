@@ -18,7 +18,7 @@ boxes with 2 GB of memory.
   Final Cut libraries open as albums of their original clips.
 - **Viewer** for photos (JPEG, HEIC, PNG, WebP, CR2 previews) and videos of phones, cameras, drones
   and camcorders, through the hardware decoders of the box.
-- **Favourites**: hold OK on a photo, a video or a folder. They say where a picture is from and open its folder.
+- **Favourites**: hold OK on a photo, a video or a folder. They are parted by folders and open the folder of a picture.
 - **Clean-up**: give hearts to the best of a folder and hide the rest. Hidden files can be brought back, or deleted
   in a separate step.
 - **Several sources** together: more than one NAS, network folders, a folder on the box or on a USB stick.
@@ -73,7 +73,7 @@ An ordinary remote is enough: arrows, OK and Back.
 | Main screen | ↑ ↓ | another trip |
 | | ← → | another picture of this trip |
 | | OK | open the picture; on the tiles at the end of the row: all photos, all videos or the folders |
-| | Back | to the buttons at the top: folders, recent, favourites, voice, photo frame, settings |
+| | Back | to the top of the screen: **Home**, **Folders**, **Recent**, and on the right favourites, voice, photo frame, idea, settings |
 | Looking at a photo | ← → | another picture |
 | | OK | show one after another, OK again: pause |
 | | ↑ | turn the photo by a quarter; it stays turned |

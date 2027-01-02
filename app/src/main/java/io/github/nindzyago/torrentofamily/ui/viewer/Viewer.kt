@@ -24,6 +24,7 @@ import io.github.nindzyago.torrentofamily.ui.LOOSE
 import io.github.nindzyago.torrentofamily.ui.Screen
 import io.github.nindzyago.torrentofamily.ui.Services
 import io.github.nindzyago.torrentofamily.ui.ViewSource
+import io.github.nindzyago.torrentofamily.ui.byTrip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -305,7 +306,8 @@ internal class Viewer(
         // favourites as they are now: taking the heart off must not pull the picture from under the viewer
         val lists: Flow<List<MediaItem>> = when (val s = screen.source) {
             is ViewSource.Album -> services.library.album(s.path)
-            ViewSource.Favorites -> flowOf(services.favorites.items.value)
+            // in the order of their screen
+            ViewSource.Favorites -> flowOf(byTrip(services.favorites.items.value))
             is ViewSource.Items -> flowOf(s.items)
         }
         try {

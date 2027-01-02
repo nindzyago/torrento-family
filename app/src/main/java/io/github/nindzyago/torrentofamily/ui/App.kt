@@ -45,7 +45,7 @@ internal class BackStack(root: Screen) : Nav {
             is Screen.Folders -> FoldersState()
             is Screen.Inside -> InsideState()
             is Screen.Grid -> GridState(screen.show, screen.start)
-            Screen.FavoritesGrid -> GridState()
+            Screen.FavoritesGrid -> GridState(parted = true)
             Screen.History -> HistoryState()
             is Screen.Cleanup -> CleanupState()
             is Screen.HiddenGrid -> HiddenState(screen.delete)
@@ -79,6 +79,13 @@ internal class BackStack(root: Screen) : Nav {
     /** The microphone button of the system: [query] is what it has heard, null when it only asks us to listen. */
     fun search(query: String?) {
         push(place(Screen.Voice, query))
+    }
+
+    /** The main screen stays below the others, and Back leads to it: to its pictures, not to its header. */
+    override fun tab(tab: Tab) {
+        val home = places.first()
+        (home.state as? CinemaState)?.let { it.spot = it.spot.copy(header = if (tab == Tab.Home) tab.ordinal else -1) }
+        places = if (home.screen == tab.screen) listOf(home) else listOf(home, place(tab.screen).also { (it.state as? WithHeader)?.header = tab.ordinal })
     }
 
     override fun back() {

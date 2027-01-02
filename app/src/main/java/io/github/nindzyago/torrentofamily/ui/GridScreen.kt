@@ -110,8 +110,8 @@ private const val SWITCH = 2
 /** What the last button of a folder is for. */
 internal enum class Corner { None, Clean, Hidden }
 
-/** [start]: the picture to stand on at the start. */
-internal class GridState(show: Show = Show.All, start: MediaItem? = null) : ReturnTo {
+/** [start]: the picture to stand on at the start; [parted]: the pictures are parted by their folders, the list comes in the order of [byTrip]. */
+internal class GridState(show: Show = Show.All, start: MediaItem? = null, private val parted: Boolean = false) : ReturnTo {
     var listing by mutableStateOf<Listing?>(null)
     /** How many pictures of the folder are hidden; not among those of [listing]. */
     var hidden by mutableIntStateOf(0)
@@ -133,6 +133,9 @@ internal class GridState(show: Show = Show.All, start: MediaItem? = null) : Retu
 
     val pictures: List<MediaItem>? get() = listing?.grid(mode)
     val shelf: List<MediaItem> get() = listing?.shelf(mode).orEmpty()
+    /** The folders the pictures in the columns are from; empty when they are not parted. */
+    val folderParts: List<FolderPart> by derivedStateOf { if (parted) partsOf(pictures.orEmpty()) else emptyList() }
+    val rows: GridRows by derivedStateOf { GridRows(if (parted) folderParts.map { it.size } else listOf(pictures?.size ?: 0)) }
     /** Only folders and the switch are on the screen. */
     val nothingToPlay get() = pictures?.isEmpty() == true && shelf.isEmpty()
     val hasSwitch: Boolean
@@ -302,7 +305,7 @@ internal fun FavoritesScreen(state: GridState, nav: Nav) {
     val connection = services.library.state.collectAsState().value.connection
     val show = LocalShow.current
     val seen = remember(folders, show) { folders.only(show) }
-    LaunchedEffect(items) { state.show(items) }
+    LaunchedEffect(items) { state.show(withContext(Dispatchers.Default) { byTrip(items) }) }
     LaunchedEffect(Unit) {
         if (state.listing == null && seen.isNotEmpty()) state.go(GridPlace(folder = 0), seen)
         // numbers and pictures of the folders as they are now; the first answer is the one kept on the box
@@ -457,7 +460,7 @@ private fun Pictures(
                 if (!at.onPicture) {
                     state.go(moveAboveGrid(at, key, repeat, parts), folders)
                 } else {
-                    val to = moveInGrid(state.index, parts.pictures ?: 0, key, repeat)
+                    val to = moveInGrid(state.index, parts.pictures ?: 0, key, repeat, grid = state.rows)
                     if (to != TO_BUTTONS) state.index = to else state.go(aboveGrid(parts), folders)
                 }
             }
@@ -502,7 +505,7 @@ private fun Pictures(
             Message(instead.title, instead.text, instead.button, true)
         } else {
             if (pictures == null) EmptyPlaces() else Tiles(pictures, state.shelf, state, folders, spot, named = place == null)
-            Rail(state.index, pictures?.size ?: 0)
+            Rail(state.index, pictures?.size ?: 0, state.rows.rows)
             LoadingBar()
         }
         // the picture under the highlight says where it is from
@@ -542,8 +545,10 @@ private fun BoxScope.GridHeading(title: String, connection: Connection, state: G
         Row(Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 30.dp), horizontalArrangement = Arrangement.spacedBy(if (switch) 10.dp else ButtonGap)) {
             if (!state.nothingToPlay) {
                 Pill(stringResource(if (switch) R.string.play_all_short else R.string.play_all), button == PLAY, icon = Icon.Play, sides = sides)
-                // with both the switch and the last button there is room for one long name, the highlighted one
-                Pill(if (switch && state.cornerAt >= 0 && button != SHUFFLE) null else stringResource(R.string.play_shuffled), button == SHUFFLE, icon = Icon.Shuffle, sides = sides)
+                // with both the switch and the last button there is no room for the long names
+                val name = stringResource(R.string.play_shuffled)
+                val small = switch && state.cornerAt >= 0
+                Named(name.takeIf { small && button == SHUFFLE }) { Pill(name.takeIf { !small }, button == SHUFFLE, icon = Icon.Shuffle, sides = sides) }
             }
             if (switch) {
                 Spacer(Modifier.width(4.dp))
@@ -552,7 +557,7 @@ private fun BoxScope.GridHeading(title: String, connection: Connection, state: G
             val corner = state.cornerAt
             if (corner >= 0) {
                 val text = if (state.toClean) stringResource(R.string.clean) else stringResource(R.string.hidden_count, grouped(state.hidden))
-                Pill(if (switch && button != corner) null else text, button == corner, icon = if (state.toClean) Icon.Broom else Icon.Eye, sides = sides)
+                Named(text.takeIf { switch && button == corner }) { Pill(text.takeIf { !switch }, button == corner, icon = if (state.toClean) Icon.Broom else Icon.Eye, sides = sides) }
             }
         }
     }
@@ -567,23 +572,50 @@ private const val SHELF_STEP = SHELF + 10f
 private const val PART = 28
 private const val PART_STEP = PART + 10f
 
-/** What stands above the pictures in the grid: [shelves] rows and, when there are pictures under them, their name. */
-private class Heads(val shelves: Int, pictures: Int) {
-    val count = if (shelves > 0 && pictures > 0) shelves + 1 else shelves
+/**
+ * Where everything stands in the grid: [shelves] rows, then the pictures. Under shelves the pictures have a name above them;
+ * when they are [parted] by folders, each folder has one. [rows]: see [GridRows].
+ */
+internal class Heads(val shelves: Int, private val rows: GridRows, private val parted: Boolean) {
+    private val named = rows.groups > 0 && (parted || shelves > 0)
+
+    /** The place in the grid of the name above a group of pictures, or of its first picture when it has no name. */
+    private fun start(group: Int) = shelves + rows.firstOf(group) + (if (named) group else 0)
+
+    val hasName get() = named && !parted
+
+    /** The place of the picture [index] in the grid. */
+    fun itemOf(index: Int): Int = start(rows.groupOf(index)) + (if (named) 1 else 0) + index - rows.firstOf(rows.groupOf(index))
+
+    /** The picture at the place [item], or the next one after it. */
+    fun pictureAt(item: Int): Int {
+        if (item <= shelves || rows.groups == 0) return 0
+        var g = 0
+        while (g + 1 < rows.groups && start(g + 1) <= item) g++
+        return (rows.firstOf(g) + item - start(g) - (if (named) 1 else 0)).coerceAtLeast(rows.firstOf(g))
+    }
 
     /** From the top of the grid to the [item] of it, in dp. */
-    fun offsetOf(item: Int): Float =
-        if (item < count) item * SHELF_STEP
-        else shelves * SHELF_STEP + (if (count > shelves) PART_STEP else 0f) + (item - count) / GRID_COLUMNS * ROW
+    fun offsetOf(item: Int): Float {
+        if (item < shelves || rows.groups == 0) return item * SHELF_STEP
+        val index = pictureAt(item)
+        val group = rows.groupOf(index)
+        val name = named && item == start(group)
+        return shelves * SHELF_STEP + rows.rowOf(index) * ROW + (if (!named) 0 else if (name) group else group + 1) * PART_STEP
+    }
 
     /** The item to stand at the top while the highlight is on the picture [index]. */
-    fun topFor(index: Int, rows: Int): Int {
-        val row = index / GRID_COLUMNS
+    fun topFor(index: Int): Int {
+        val row = rows.rowInGroup(index)
+        val group = rows.groupOf(index)
         return when {
-            shelves == 0 -> topRow(row, rows) * GRID_COLUMNS
+            // a plain grid
+            !named -> rows.at(topRow(rows.rowOf(index), rows.rows), 0)
             // under one row of tiles two rows of pictures fit; from the third one on it gives way
-            row < 2 -> shelves - 1
-            else -> count + (row - 1) * GRID_COLUMNS
+            group == 0 && row < 2 -> (shelves - 1).coerceAtLeast(0)
+            // the name of a folder stays in sight as long as it can
+            row < 2 -> start(group)
+            else -> itemOf(rows.at(rows.rowOf(index) - 1, 0))
         }
     }
 }
@@ -591,18 +623,20 @@ private class Heads(val shelves: Int, pictures: Int) {
 /**
  * The grid itself. It is moved by hand: the highlight is a number, and the row it is in is brought to the second place on
  * the screen. So 21 000 pictures cost as much as the thirty that are drawn. [videos] are the row above the pictures;
- * [named]: each picture says from which folder it is.
+ * [named]: each picture says from which folder it is, unless the grid is parted by folders and their names stand above them.
  */
 @Composable
 private fun Tiles(pictures: List<MediaItem>, videos: List<MediaItem>, state: GridState, folders: List<Node>, place: GridPlace, named: Boolean) {
-    val rows = (pictures.size - 1) / GRID_COLUMNS + 1
+    val parts = state.folderParts
+    val rows = state.rows
     val shelves = (if (folders.isEmpty()) 0 else 1) + (if (videos.isEmpty()) 0 else 1)
-    val heads = remember(shelves, pictures.isEmpty()) { Heads(shelves, pictures.size) }
+    val heads = remember(shelves, rows, parts) { Heads(shelves, rows, parts.isNotEmpty()) }
     val picturesLit = rememberUpdatedState(place.onPicture)
-    val top by remember(rows, state, heads) {
+    val top by remember(state, heads) {
         // the highlight above the pictures: everything that is there fits on the screen
-        derivedStateOf { if (picturesLit.value || heads.shelves == 0) heads.topFor(state.index, rows) else 0 }
+        derivedStateOf { if (picturesLit.value || heads.shelves == 0) heads.topFor(state.index) else 0 }
     }
+    val names = remember(parts) { partNames(parts) }
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = top)
     val density = LocalDensity.current
     LaunchedEffect(top, pictures, heads) {
@@ -617,7 +651,7 @@ private fun Tiles(pictures: List<MediaItem>, videos: List<MediaItem>, state: Gri
     LaunchedEffect(top, pictures, state.video, videos) {
         delay(400)
         val clip = (state.video + 1).coerceAtMost(videos.size)
-        val from = ((top - heads.count).coerceAtLeast(0) + GRID_PAGE * GRID_COLUMNS).coerceAtMost(pictures.size)
+        val from = (heads.pictureAt(top) + GRID_PAGE * GRID_COLUMNS).coerceAtMost(pictures.size)
         // in one call: a new one gives up what the last one has not fetched yet
         images.prefetch(
             videos.subList(clip, (clip + 2 * SHELF_TILES).coerceAtMost(videos.size)) +
@@ -650,14 +684,24 @@ private fun Tiles(pictures: List<MediaItem>, videos: List<MediaItem>, state: Gri
         if (videos.isNotEmpty()) item(key = "videos", span = wide, contentType = 1) {
             Shelf(stringResource(R.string.part_videos, grouped(videos.size)), videos, state.video) { i, video, tile -> PictureTile(video, i == place.video, tile) { if (named) PlaceName(video) } }
         }
-        if (heads.count > heads.shelves) item(key = "pictures", span = wide, contentType = 2) {
+        if (heads.hasName) item(key = "pictures", span = wide, contentType = 2) {
             val kind = if (pictures.none { it.isVideo }) R.string.part_photos else if (pictures.all { it.isVideo }) R.string.part_videos else R.string.part_items
             PartTitle(stringResource(kind, grouped(pictures.size)), Modifier.height(PART.dp).padding(top = 2.dp))
         }
-        items(pictures.size, key = { pictures[it].path }, contentType = { 0 }) { i ->
+        fun tiles(from: Int, count: Int) = items(count, key = { pictures[from + it].path }, contentType = { 0 }) { n ->
+            val i = from + n
             // only the two tiles between which the highlight moves are drawn again
             val focused by remember(i, state) { derivedStateOf { state.index == i && picturesLit.value } }
-            PictureTile(pictures[i], focused, Modifier.height(91.dp)) { if (named) PlaceName(pictures[i]) }
+            PictureTile(pictures[i], focused, Modifier.height(91.dp)) { if (named && parts.isEmpty()) PlaceName(pictures[i]) }
+        }
+        if (parts.isEmpty()) tiles(0, pictures.size)
+        var from = 0
+        parts.forEachIndexed { g, part ->
+            item(key = "folder:" + part.folder, span = wide, contentType = 2) {
+                PartTitle(stringResource(R.string.part_folder, names[g], grouped(part.size)), Modifier.height(PART.dp).padding(top = 2.dp))
+            }
+            tiles(from, part.size)
+            from += part.size
         }
     }
 }
@@ -704,8 +748,8 @@ internal fun EmptyPlaces() {
 
 /** How far into the album the highlight is. */
 @Composable
-private fun BoxScope.Rail(index: Int, count: Int) {
-    if (count <= GRID_COLUMNS * GRID_PAGE) return
+private fun BoxScope.Rail(index: Int, count: Int, rows: Int) {
+    if (rows <= GRID_PAGE || count < 2) return
     val length = 540 - 140 - 70
     Box(Modifier.align(Alignment.TopEnd).offset((-20).dp, 140.dp).size(3.dp, length.dp).background(Color(0x24FFFFFF), RoundedCornerShape(50)))
     val part = index / (count - 1f)

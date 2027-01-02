@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Connection
-import io.github.nindzyago.torrentofamily.data.Ideas
 import io.github.nindzyago.torrentofamily.data.LibraryState
 import io.github.nindzyago.torrentofamily.data.MediaItem
 import io.github.nindzyago.torrentofamily.data.Node
@@ -99,38 +98,11 @@ private class CinemaPage(val film: Node?, val loose: List<MediaItem>? = null) {
 /** What stands after the pictures of a film. */
 private enum class FilmEnd(val show: Show) { All(Show.All), Photos(Show.Photos), Videos(Show.Videos), Folders(Show.All) }
 
-/** [small]: only the icon, unless the highlight is on it. */
-private enum class HeaderPill(val label: Int, val icon: Icon, val screen: Screen, val small: Boolean = false) {
-    Folders(R.string.header_folders, Icon.Folder, Screen.Folders(ARCHIVE)),
-    History(R.string.header_history, Icon.Clock, Screen.History),
-    Favorites(R.string.header_favorites, Icon.Heart, Screen.FavoritesGrid),
-    Voice(R.string.header_voice, Icon.Mic, Screen.Voice, small = true),
-    Frame(R.string.header_frame, Icon.Frame, Screen.Frame, small = true),
-    Idea(R.string.header_idea, Icon.Bulb, Screen.Idea, small = true),
-    Settings(R.string.header_settings, Icon.Gear, Screen.Settings, small = true),
-}
-
-private sealed interface HeaderButton {
-    data class Go(val pill: HeaderPill) : HeaderButton
-    /** a part of the switch for the whole app */
-    data class Only(val show: Show) : HeaderButton
-    /** there is a new version of the app */
-    data object Update : HeaderButton
-}
-
-private val WaysOut: List<HeaderButton> =
-    HeaderPill.entries.filter { it != HeaderPill.Idea || Ideas.AVAILABLE }.map(HeaderButton::Go)
-
-/** What is not always there comes last, so that the other buttons keep their numbers. */
-private fun headerButtons(switch: Boolean, update: Boolean): List<HeaderButton> =
-    WaysOut + (if (switch) Show.entries.map(HeaderButton::Only) else emptyList()) + if (update) listOf(HeaderButton.Update) else emptyList()
-
 /** The main screen: one trip fills it. Left and right show its other pictures, up and down other trips. */
 @Composable
 internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     val library by LocalServices.current.library.state.collectAsState()
     val show = LocalShow.current
-    val switch = LocalSplit.current == Split.Switch
     val sections = remember(library.sections, show) { library.sections.only(show) }
     val pages = remember(library.films, sections, show) {
         library.films.only(show).map(::CinemaPage) + if (sections.isEmpty()) emptyList() else listOf(CinemaPage(null))
@@ -138,14 +110,14 @@ internal fun CinemaScreen(state: CinemaState, nav: Nav) {
     // nothing of the chosen kind in the whole archive: the switch must stay within reach
     if (pages.isEmpty()) return NoFilms(state, library, nav, if (library.films.isEmpty() && library.sections.isEmpty()) Show.All else show)
     val whole = { node: Node -> library.films.firstOrNull { it.path == node.path } ?: library.sections.firstOrNull { it.path == node.path } ?: node }
-    val updates = LocalServices.current.updates
-    val update by updates.state.collectAsState()
-    val reminds by updates.automatic.collectAsState()
-    val offered = reminds && update.release != null && !update.skipped
-    val buttons = remember(switch, offered) { headerButtons(switch, offered) }
+    val buttons = headerButtons()
     // one source may be away while the others are there
     val connection = library.connection(state.spot.key.orEmpty())
-    Films(state, connection, sections, pages, nav, buttons, whole, near = { k, kind -> library.films.near(k, kind) }) { Header(it, buttons, connection, if (switch) show else null) }
+    Films(state, connection, sections, pages, nav, buttons, whole, near = { k, kind -> library.films.near(k, kind) }) {
+        Header(it, buttons, Tab.Home)
+        // below the name of a button, which may come up at any moment
+        connectionText(connection)?.let { note -> ConnectionNote(note, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 94.dp)) }
+    }
 }
 
 /** A folder in the same way: each folder in it fills the screen, up and down lead to its neighbours. */
@@ -261,22 +233,17 @@ private fun Films(
         }
     }
 
-    fun pressHeader(s: CinemaSpot) {
-        when (val button = buttons[s.header]) {
-            is HeaderButton.Go -> nav.open(button.pill.screen)
-            is HeaderButton.Only -> {
-                state.guest = null
-                state.spot = s.copy(frame = 0)
-                settings.show(button.show)
-            }
-            HeaderButton.Update -> nav.open(Screen.Update)
-        }
-    }
-
     fun onKey(key: RemoteKey, repeat: Int): Boolean {
         // two presses may come before the screen is drawn again: the second one must see the first
         val moved = state.spot.key != null && state.spot.key != page.key
         val s = if (moved) state.spot else spot.copy(frame = state.spot.frame.coerceIn(0, tiles - 1), header = state.spot.header.coerceAtMost(pills - 1))
+        if (s.header >= 0 && key != RemoteKey.Back) {
+            val only = key == RemoteKey.Ok && buttons[s.header] is HeaderButton.Only
+            if (only) state.guest = null
+            val to = pressInHeader(buttons, s.header, key, repeat, Tab.Home, nav, settings)
+            if (to != null) state.spot = s.copy(header = to) else if (only) state.spot = s.copy(frame = 0)
+            return true
+        }
         when (key) {
             RemoteKey.Back -> if (s.header >= 0 || pills == 0) {
                 // next time the app opens on the film, not on its header
@@ -285,8 +252,8 @@ private fun Films(
             } else {
                 state.spot = s.copy(header = 0)
             }
-            RemoteKey.Ok -> if (s.header >= 0) pressHeader(s) else if (!moved) press(s, play = false)
-            RemoteKey.Play, RemoteKey.PlayPause -> if (s.header < 0 && !moved && repeat == 0) press(s, play = true)
+            RemoteKey.Ok -> if (!moved) press(s, play = false)
+            RemoteKey.Play, RemoteKey.PlayPause -> if (!moved && repeat == 0) press(s, play = true)
             RemoteKey.Left, RemoteKey.Right, RemoteKey.Up, RemoteKey.Down -> {
                 val next = moveInCinema(s, key, repeat, pages.size, if (moved) 1 else tiles, pills)
                 if (next.page != s.page) state.guest = null
@@ -322,12 +289,7 @@ private fun Films(
         section != null -> section.title + ", " + countsText(section.photos, section.videos)
         else -> ""
     }
-    val label = when (val button = buttons.getOrNull(spot.header)) {
-        is HeaderButton.Go -> stringResource(button.pill.label)
-        is HeaderButton.Only -> stringResource(button.show.label)
-        HeaderButton.Update -> stringResource(R.string.update_button)
-        null -> "$title, $about"
-    }
+    val label = buttons.getOrNull(spot.header)?.let { stringResource(it.label) } ?: "$title, $about"
     // never "::onKey": references to a local function are equal even when what they captured has changed, and the screen would keep the first one
     RemoteSurface(label, @DontMemoize { key, repeat -> onKey(key, repeat) }, onHold = @DontMemoize { onHold() }) {
         Backdrop(
@@ -427,36 +389,6 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
     }
 }
 
-/**
- * Logo on the left, buttons on the right, and under them what is wrong with the NAS, when something is. With the switch
- * for the whole app ([show] is what it stands on) all other buttons are icons, and the highlighted one says its name.
- */
-@Composable
-private fun BoxScope.Header(selected: Int, buttons: List<HeaderButton>, connection: Connection, show: Show?) {
-    // a small button that says its name leaves no room for this one's
-    val roomy = show == null && (buttons.getOrNull(selected) as? HeaderButton.Go)?.pill?.small != true
-    // the button for updates and the switch fit when all of them move closer together
-    val tight = HeaderButton.Update in buttons || show != null
-    val sides = if (tight) 11.dp else 14.dp
-    Row(
-        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = ScreenGutter, end = ScreenGutter, top = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 10.dp),
-    ) {
-        Logo(32.dp)
-        Spacer(Modifier.weight(1f))
-        buttons.forEachIndexed { i, button ->
-            val lit = i == selected
-            when (button) {
-                is HeaderButton.Go -> Pill(if (show == null && !button.pill.small || lit) stringResource(button.pill.label) else null, lit, icon = button.pill.icon, sides = sides)
-                is HeaderButton.Only -> Pill(stringResource(button.show.label), lit, Modifier.padding(start = if (button.show.ordinal == 0) 14.dp else 0.dp), sides = sides, selected = button.show == show)
-                HeaderButton.Update -> Pill(if (roomy || lit) stringResource(R.string.update_button) else null, lit, icon = Icon.Download, sides = sides, sign = Palette.Accent)
-            }
-        }
-    }
-    connectionText(connection)?.let { ConnectionNote(it, Modifier.align(Alignment.TopEnd).padding(end = ScreenGutter, top = 68.dp)) }
-}
-
 /** Inside a folder: where it is on the left, which of its films this is on the right; [page] is -1 while there are none. */
 @Composable
 private fun BoxScope.Trail(path: String, page: Int, pages: Int, connection: Connection, show: Show) {
@@ -502,24 +434,25 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
         offline != null || empty -> stringResource(R.string.try_again)
         else -> null
     }
+    // neither the switch nor the update is on this screen: the highlight that was on them goes to the button
+    val buttons = remember { headerButtons(switch = false, update = false) }
     // while there is nothing to press but the settings, they are what is highlighted
     fun header(): Int {
-        // neither the switch nor the update is on this screen: the highlight that was on them goes to the button
-        val at = state.spot.header.takeIf { it in WaysOut.indices } ?: -1
-        return if (at < 0 && button == null) HeaderPill.Settings.ordinal else at
+        val at = state.spot.header.takeIf { it in buttons.indices } ?: -1
+        return if (at < 0 && button == null) buttons.indexOf(HeaderButton.Go(HeaderIcon.Settings)) else at
     }
     val selected = header()
     RemoteSurface(
-        if (selected >= 0) stringResource(HeaderPill.entries[selected].label) else "$title. ${button ?: text}",
+        if (selected >= 0) stringResource(buttons[selected].label) else "$title. ${button ?: text}",
         onKey = @DontMemoize { key, repeat ->
             val at = header()
-            when (key) {
-                RemoteKey.Back -> {
+            when {
+                key == RemoteKey.Back -> {
                     state.spot = CinemaSpot()
                     nav.back()
                 }
-                RemoteKey.Ok -> when {
-                    at >= 0 -> nav.open(HeaderPill.entries[at].screen)
+                at >= 0 -> pressInHeader(buttons, at, key, repeat, Tab.Home, nav, settings)?.let { state.spot = state.spot.copy(header = it) }
+                key == RemoteKey.Ok -> when {
                     hidden -> {
                         state.spot = state.spot.copy(header = -1)
                         settings.show(Show.All)
@@ -527,12 +460,12 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
                     refused -> nav.open(Screen.Setup(refusal?.name))
                     else -> source.retry()
                 }
-                else -> state.spot = moveInCinema(CinemaSpot(header = at), key, repeat, pages = 1, tiles = 1, pills = HeaderPill.entries.size)
+                else -> state.spot = moveInCinema(CinemaSpot(header = at), key, repeat, pages = 1, tiles = 1, pills = buttons.size)
             }
             true
         },
     ) {
-        Header(selected, WaysOut, Connection.Online, null)
+        Header(selected, buttons, Tab.Home)
         Message(title, text, button, selected < 0)
     }
 }

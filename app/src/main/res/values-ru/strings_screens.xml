@@ -2,6 +2,7 @@
 <!-- main screen, folders, grid, sign-in, settings -->
 <resources>
     <!-- main screen -->
+    <string name="tab_home">Главная</string>
     <string name="header_folders">Папки</string>
     <string name="header_idea">Идея</string>
     <string name="header_voice">Голосом</string>
@@ -41,6 +42,8 @@
     <string name="heart_folder">Папка теперь в избранном</string>
     <string name="heart_off">Убрано из избранного</string>
     <string name="part_folders">Папки, %1$s</string>
+    <!-- a folder above its pictures: "Kenya, 12" -->
+    <string name="part_folder">%1$s, %2$s</string>
     <string name="part_items">Фото и видео, %1$s</string>
     <string name="show_photos">Фото</string>
     <string name="show_videos">Видео</string>

@@ -82,16 +82,41 @@ internal const val GRID_COLUMNS = 6
 /** Up from the first row: to the buttons above the grid. */
 internal const val TO_BUTTONS = -1
 
+/** The rows of a grid whose pictures come in groups of [sizes], each of them starting a new row. */
+internal class GridRows(sizes: List<Int>, private val columns: Int = GRID_COLUMNS) {
+    private val sizes = sizes.filter { it > 0 }
+    /** the first picture of each group, and its row */
+    private val first = this.sizes.runningFold(0, Int::plus)
+    private val firstRow = this.sizes.runningFold(0) { row, size -> row + (size - 1) / columns + 1 }
+
+    val groups get() = sizes.size
+    val rows get() = firstRow.last()
+
+    fun groupOf(index: Int): Int = (first.binarySearch(index).let { if (it >= 0) it else -it - 2 }).coerceIn(0, (groups - 1).coerceAtLeast(0))
+    fun firstOf(group: Int): Int = first[group]
+    fun rowOf(index: Int): Int = groupOf(index).let { firstRow[it] + (index - first[it]) / columns }
+    /** The row of a picture within its group. */
+    fun rowInGroup(index: Int): Int = (index - first[groupOf(index)]) / columns
+    fun column(index: Int): Int = (index - first[groupOf(index)]) % columns
+
+    /** The picture in this place; in a row that is shorter, its last one. */
+    fun at(row: Int, column: Int): Int {
+        val r = row.coerceIn(0, (rows - 1).coerceAtLeast(0))
+        val g = (firstRow.binarySearch(r).let { if (it >= 0) it else -it - 2 }).coerceIn(0, (groups - 1).coerceAtLeast(0))
+        return (first[g] + (r - firstRow[g]) * columns + column).coerceAtMost(first[g + 1] - 1)
+    }
+}
+
 /**
- * The next picture of a grid with [count] of them. A held arrow gains speed: 21 000 pictures are 3 500 rows, three minutes
+ * The next picture of a grid with [count] of them, in [grid] if they come in groups. A held arrow gains speed: 21 000 pictures are 3 500 rows, three minutes
  * at the 20 presses a second a remote gives. It stops the moment the key is released, and in a short album never speeds up.
  */
-internal fun moveInGrid(index: Int, count: Int, key: RemoteKey, repeat: Int, columns: Int = GRID_COLUMNS): Int {
+internal fun moveInGrid(index: Int, count: Int, key: RemoteKey, repeat: Int, columns: Int = GRID_COLUMNS, grid: GridRows = GridRows(listOf(count), columns)): Int {
     if (count <= 0) return if (key == RemoteKey.Up) TO_BUTTONS else 0
     val last = count - 1
-    val rows = last / columns + 1
-    val row = index / columns
-    fun toRow(r: Int) = (r.coerceIn(0, rows - 1) * columns + index % columns).coerceAtMost(last)
+    val rows = grid.rows
+    val row = grid.rowOf(index)
+    fun toRow(r: Int) = grid.at(r, grid.column(index))
     return when (key) {
         RemoteKey.Left -> (index - 1).coerceAtLeast(0)
         RemoteKey.Right -> (index + 1).coerceAtMost(last)

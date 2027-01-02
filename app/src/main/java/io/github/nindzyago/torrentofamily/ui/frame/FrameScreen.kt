@@ -41,6 +41,7 @@ import io.github.nindzyago.torrentofamily.ui.Nav
 import io.github.nindzyago.torrentofamily.ui.Palette
 import io.github.nindzyago.torrentofamily.ui.RemoteSurface
 import io.github.nindzyago.torrentofamily.ui.Screen
+import io.github.nindzyago.torrentofamily.ui.Tab
 import io.github.nindzyago.torrentofamily.ui.Type
 import io.github.nindzyago.torrentofamily.ui.connectionText
 import io.github.nindzyago.torrentofamily.ui.viewer.Dissolve
@@ -64,6 +65,7 @@ fun FrameScreen(onExit: () -> Unit) {
     if (viewer != null) {
         val inside = remember {
             object : Nav {
+                override fun tab(tab: Tab) = Unit
                 // the viewer opens nothing itself
                 override fun open(screen: Screen) = Unit
                 override fun back() { opened = null }

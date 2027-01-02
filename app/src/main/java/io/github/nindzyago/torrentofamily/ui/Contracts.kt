@@ -95,6 +95,8 @@ sealed interface Screen {
 
 interface Nav {
     fun open(screen: Screen)
+    /** To one of the screens beside each other, with the highlight on its name. */
+    fun tab(tab: Tab)
     /** To the previous screen, which gets its focus back. */
     fun back()
 }
