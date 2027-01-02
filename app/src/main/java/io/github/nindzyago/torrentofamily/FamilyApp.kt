@@ -1,5 +1,6 @@
 package io.github.nindzyago.torrentofamily
 
+import io.github.nindzyago.torrentofamily.ui.Style
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -44,6 +45,11 @@ class FamilyApp : Application() {
     }
 
     internal val stack by lazy { BackStack(if (services.library.state.value.signedIn) Screen.Cinema else Screen.Setup()) }
+
+    override fun onCreate() {
+        super.onCreate()
+        Style.load(this)
+    }
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 }

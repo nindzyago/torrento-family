@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,7 @@ internal enum class SettingsSection(val label: Int, val icon: Icon) {
     Frame(R.string.header_frame, Icon.Frame),
     Storage(R.string.settings_storage, Icon.Disk),
     Sources(R.string.settings_sources, Icon.Nas),
+    Look(R.string.settings_look, Icon.Contrast),
     Language(R.string.settings_language, Icon.Globe),
     About(R.string.settings_about, Icon.Info),
 }
@@ -82,14 +85,14 @@ internal class SettingsState {
 internal fun SettingsScreen(state: SettingsState, nav: Nav) {
     val focus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     FocusAtStart(focus.getValue(state.section))
-    Column(Modifier.fillMaxSize().background(Palette.Bg).onBack(nav::back).padding(horizontal = ScreenGutter).padding(top = 28.dp)) {
+    Column(Modifier.fillMaxSize().background(Palette.Bg).onBack(nav::back).padding(horizontal = ScreenGutter).padding(top = 28.dp, bottom = if (Style.windows) 16.dp else 0.dp)) {
         Heading(stringResource(R.string.header_settings), Type.Headline)
         Spacer(Modifier.height(24.dp))
         Row(Modifier.fillMaxSize()) {
             // coming back from the right side lands on the open section, not on whichever one is nearest
             Column(
-                Modifier.width(230.dp).focusProperties { enter = { focus.getValue(state.section) } }.focusGroup(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.width(230.dp).window().focusProperties { enter = { focus.getValue(state.section) } }.focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(if (Style.windows) 1.dp else 6.dp),
             ) {
                 SettingsSection.entries.forEach { s ->
                     SectionItem(s, state.section == s, Modifier.focusRequester(focus.getValue(s))) { state.section = s }
@@ -99,7 +102,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
             // each section starts from its top
             key(state.section) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp).padding(top = 4.dp, bottom = 28.dp),
+                    Modifier.weight(1f).fillMaxHeight().window().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp).padding(top = 4.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     when (state.section) {
@@ -109,6 +112,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
                         SettingsSection.Frame -> FrameSection()
                         SettingsSection.Storage -> StorageSection()
                         SettingsSection.Sources -> SourcesSection(nav)
+                        SettingsSection.Look -> LookSection()
                         SettingsSection.Language -> LanguageSection()
                         SettingsSection.About -> AboutSection(nav)
                     }
@@ -162,25 +166,20 @@ private fun SwitchRow(title: String, on: Boolean, onToggle: () -> Unit) {
             Spacer(Modifier.width(16.dp))
             Text(stringResource(if (on) R.string.on else R.string.off), fontSize = Type.Caption, color = Palette.Muted)
             Spacer(Modifier.width(12.dp))
-            Box(
-                Modifier.size(38.dp, 22.dp).background(if (on) Palette.Accent else Color(0xFF3A3F4B), CircleShape).padding(3.dp),
-                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-            ) { Box(Modifier.size(16.dp).background(Color.White, CircleShape)) }
+            SwitchMark(on)
         }
     }
 }
 
 /** One of several. */
 @Composable
-private fun RadioRow(title: String, selected: Boolean, hint: String? = null, onClick: () -> Unit) {
+private fun RadioRow(title: String, selected: Boolean, hint: String? = null, font: FontFamily? = null, onClick: () -> Unit) {
     TvCard(onClick, Modifier.fillMaxWidth(), wide = true) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(18.dp).border(2.dp, if (selected) Palette.Accent else Palette.Muted, CircleShape), contentAlignment = Alignment.Center) {
-                if (selected) Box(Modifier.size(8.dp).background(Palette.Accent, CircleShape))
-            }
+            RadioMark(selected)
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(title, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = Type.Body, fontFamily = font, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (hint != null) Text(hint, fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
             }
         }
@@ -379,6 +378,20 @@ private fun SourceBlock(source: Source, nav: Nav) {
     }
     TvButton(if (sure) again else ask, { if (sure) library.disconnect(source.name) else sure = true }, sizedFor = listOf(ask, again))
     Text(stringResource(R.string.source_remove_hint), fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
+}
+
+/** The theme and the typeface; what is picked is seen at once. */
+@Composable
+private fun LookSection() {
+    val context = LocalContext.current
+    SectionHeader(stringResource(R.string.look_theme))
+    Look.entries.forEach { l ->
+        RadioRow(stringResource(l.title), Style.look == l, stringResource(l.about), l.face.headingFamily) { Style.choose(context, l) }
+    }
+    Spacer(Modifier.height(6.dp))
+    SectionHeader(stringResource(R.string.look_font))
+    RadioRow(stringResource(R.string.look_font_auto, Style.look.face.title), Style.chosenFace == null) { Style.choose(context, null as Face?) }
+    Face.entries.forEach { f -> RadioRow(f.title, Style.chosenFace == f, font = f.headingFamily) { Style.choose(context, f) } }
 }
 
 @Composable

@@ -251,7 +251,7 @@ private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier)
                 Modifier
                     .fillMaxWidth()
                     .height(ROW.dp)
-                    .then(if (focused) Modifier.background(Palette.Accent, Radius.Button) else Modifier)
+                    .then(if (focused) Modifier.background(Palette.Accent, Radius.Row) else Modifier)
                     .padding(start = 13.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

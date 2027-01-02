@@ -1,5 +1,6 @@
 package io.github.nindzyago.torrentofamily.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +54,8 @@ internal fun BoxScope.QuestionWindow(question: Question, at: Int) {
     Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
     Column(
         Modifier.align(Alignment.Center).width(600.dp)
-            .background(Color(0xFF20232C), Radius.L).border(1.dp, Color(0x33FFFFFF), Radius.L)
+            .background(if (Style.windows) Palette.Bg else Color(0xFF20232C), Radius.L)
+            .border(if (Style.windows) FocusRing else BorderStroke(1.dp, Color(0x33FFFFFF)), Radius.L)
             .padding(horizontal = 32.dp, vertical = 28.dp),
     ) {
         Heading(question.title, Type.Headline, maxLines = 2)
@@ -74,8 +76,8 @@ internal fun BoxScope.QuestionWindow(question: Question, at: Int) {
 
 @Composable
 internal fun ProgressLine(part: Float, modifier: Modifier) {
-    Box(modifier.background(Color(0x40FFFFFF), RoundedCornerShape(50))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(Palette.Accent, RoundedCornerShape(50)))
+    Box(modifier.cells().background(Color(0x40FFFFFF), if (Style.windows) Radius.S else RoundedCornerShape(50))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(Palette.Accent, if (Style.windows) Radius.S else RoundedCornerShape(50)))
     }
 }
 

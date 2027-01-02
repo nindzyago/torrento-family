@@ -2,6 +2,14 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.11.0
+
+- **Themes**: **Settings → Appearance** has three. *Classic* is the look from before the last version, with round buttons, and it is
+  the one you get until you choose another. *Techno* is the look of the last version. *Omarchy* puts everything into windows with thin
+  frames and a typewriter font, in the manner of Omarchy Linux. The colours are the same in all of them.
+- **Fonts**: the font can be chosen apart from the theme: Roboto, Tektur with Golos, JetBrains Mono, Onest or Exo 2. What you pick
+  is seen at once.
+
 ## 0.10.0
 
 - **A new look**, the same as in Torrento Drive: titles in Tektur, everything else in Golos Text, buttons, pictures and cards

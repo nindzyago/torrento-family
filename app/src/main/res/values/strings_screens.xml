@@ -278,4 +278,14 @@
     <string name="update_to">Update to %1$s</string>
     <string name="update_none">This is the newest version</string>
     <string name="update_unknown">GitHub does not answer. Check the internet on the box.</string>
+    <string name="settings_look">Appearance</string>
+    <string name="look_theme">Theme</string>
+    <string name="look_classic">Classic</string>
+    <string name="look_classic_about">Round buttons and the plain system font, as it was from the start</string>
+    <string name="look_techno">Techno</string>
+    <string name="look_techno_about">Angular titles, soft corners and a glow around what is chosen</string>
+    <string name="look_omarchy">Omarchy</string>
+    <string name="look_omarchy_about">Windows with thin frames and a typewriter font, in the manner of Omarchy Linux</string>
+    <string name="look_font">Font</string>
+    <string name="look_font_auto">As in the theme (%1$s)</string>
 </resources>

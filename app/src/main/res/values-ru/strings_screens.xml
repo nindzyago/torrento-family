@@ -284,4 +284,14 @@
     <string name="update_to">Обновить до %1$s</string>
     <string name="update_none">Это самая новая версия</string>
     <string name="update_unknown">GitHub не отвечает. Проверь интернет на приставке.</string>
+    <string name="settings_look">Оформление</string>
+    <string name="look_theme">Тема</string>
+    <string name="look_classic">Классика</string>
+    <string name="look_classic_about">Круглые кнопки и обычный системный шрифт, как было с самого начала</string>
+    <string name="look_techno">Техно</string>
+    <string name="look_techno_about">Угловатые заголовки, мягкие углы и свечение вокруг выбранного</string>
+    <string name="look_omarchy">Omarchy</string>
+    <string name="look_omarchy_about">Окна с тонкими рамками и моноширинный шрифт, как в Omarchy Linux</string>
+    <string name="look_font">Шрифт</string>
+    <string name="look_font_auto">Как в теме (%1$s)</string>
 </resources>

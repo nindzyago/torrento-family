@@ -1,5 +1,6 @@
 package io.github.nindzyago.torrentofamily.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -96,7 +97,7 @@ internal fun TvCard(onClick: () -> Unit, modifier: Modifier = Modifier, wide: Bo
         onClick = onClick,
         modifier = modifier,
         shape = CardDefaults.shape(Radius.M),
-        colors = CardDefaults.colors(containerColor = Palette.Surface, focusedContainerColor = Palette.SurfaceHi),
+        colors = CardDefaults.colors(containerColor = CardFill, focusedContainerColor = Palette.SurfaceHi),
         border = CardDefaults.border(
             border = Border(BorderStroke(0.dp, Color.Transparent), shape = Radius.M),
             focusedBorder = Border(FocusRing, shape = Radius.M),
@@ -128,16 +129,12 @@ internal fun TvButton(
         shape = ButtonDefaults.shape(Radius.Button),
         contentPadding = if (large) PaddingValues(horizontal = 22.dp, vertical = 12.dp) else PaddingValues(horizontal = 14.dp, vertical = 7.dp),
         colors = ButtonDefaults.colors(
-            containerColor = when {
-                primary -> Palette.AccentDim
-                selected -> Palette.Text
-                else -> Palette.Glass
-            },
+            containerColor = buttonFill(primary, selected),
             contentColor = if (selected && !primary) Palette.Bg else Palette.Text,
             focusedContainerColor = Palette.Accent,
             focusedContentColor = Palette.OnAccent,
         ),
-        border = ButtonDefaults.border(border = Border(BorderStroke(1.dp, if (primary || selected) Color.Transparent else Palette.Line), shape = Radius.Button)),
+        border = ButtonDefaults.border(border = buttonBorder(primary, selected)),
         scale = ButtonDefaults.scale(focusedScale = ButtonFocusScale),
         glow = ButtonDefaults.glow(focusedGlow = FocusGlow),
     ) {
@@ -169,6 +166,7 @@ internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier
             .then(if (focused) Modifier.graphicsLayer { scaleX = ButtonFocusScale; scaleY = ButtonFocusScale } else Modifier)
             .focusGlow(focused, Radius.Button)
             .background(if (focused) Palette.Accent else if (selected) Palette.Text else Palette.Glass, Radius.Button)
+            .then(if (Style.windows && !focused && !selected) Modifier.border(1.dp, Palette.Line, Radius.Button) else Modifier)
             .padding(horizontal = sides),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -202,10 +200,11 @@ internal fun PictureTile(
                     .graphicsLayer { scaleX = ButtonFocusScale; scaleY = ButtonFocusScale }
                     .drawBehind {
                         val out = 5.dp.toPx()
-                        val line = 3.dp.toPx()
-                        val round = CornerRadius(17.dp.toPx())
+                        val line = FocusRing.width.toPx()
+                        // round enough to run along the picture's own corners
+                        val round = CornerRadius(if (Style.windows) 0f else out + Radius.Picture.toPx())
                         // the glow of [focusGlow], in rings: blurring one for every picture the highlight passes takes a small box too long
-                        for (i in 5 downTo 1) {
+                        if (Style.look.glow) for (i in 5 downTo 1) {
                             val o = out + 2 * i.dp.toPx()
                             drawRoundRect(
                                 Palette.Accent.copy(alpha = 0.07f), Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o),
@@ -221,7 +220,7 @@ internal fun PictureTile(
                     },
             ),
     ) {
-        Box(Modifier.fillMaxSize().clip(Radius.Button).background(Palette.SurfaceHi)) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Radius.Picture)).background(Palette.SurfaceHi)) {
             if (item != null) {
                 NasTile(item, Modifier.fillMaxSize())
                 if (item.isVideo) VideoMark(Modifier.align(Alignment.BottomEnd).padding(6.dp))
