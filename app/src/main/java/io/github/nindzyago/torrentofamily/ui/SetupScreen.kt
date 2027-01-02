@@ -46,7 +46,6 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -225,7 +224,7 @@ internal fun SetupScreen(source: String?, onDone: () -> Unit, onFolder: () -> Un
         },
     ) {
         Column(Modifier.offset(ScreenGutter, (28 + shift).dp).width(520.dp)) {
-            Text(stringResource(R.string.setup_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+            Heading(stringResource(R.string.setup_title), Type.Headline)
             Spacer(Modifier.height(18.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Field.entries.forEach { f ->
@@ -332,7 +331,7 @@ private fun NetFolderScreen(at: Choosing, source: String?, onDone: () -> Unit, o
             if (trail.isEmpty()) onBack() else trail = trail.dropLast(1)
         }.padding(horizontal = ScreenGutter).padding(top = 28.dp),
     ) {
-        Text(stringResource(R.string.pick_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(stringResource(R.string.pick_title), Type.Headline)
         Spacer(Modifier.height(6.dp))
         val path = (listOf(at.login.server ?: at.login.host) + trail.map { it.name }).joinToString(" / ")
         Text(
@@ -360,12 +359,12 @@ private fun ComputerHelp(onBack: () -> Unit) {
     val start = remember { FocusRequester() }
     FocusAtStart(start)
     Column(Modifier.fillMaxSize().background(Palette.Bg).onBack(onBack).padding(horizontal = ScreenGutter).padding(top = 28.dp)) {
-        Text(stringResource(R.string.help_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(stringResource(R.string.help_title), Type.Headline)
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             listOf(R.string.help_mac to R.array.help_mac_steps, R.string.help_windows to R.array.help_windows_steps).forEach { (title, steps) ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(title), fontSize = Type.Title, fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Heading(stringResource(title), Type.Title)
                     stringArrayResource(steps).forEachIndexed { i, step ->
                         Row {
                             Text("${i + 1}", Modifier.width(22.dp), fontSize = 16.sp, color = Palette.Accent, lineHeight = 22.sp)
@@ -489,7 +488,7 @@ private fun FieldRow(
 private fun FoundList(found: List<FoundNas>, modifier: Modifier, onPick: (FoundNas) -> Unit) {
     if (found.isEmpty()) return
     Column(modifier) {
-        Text(stringResource(R.string.setup_found), fontSize = Type.Title, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(stringResource(R.string.setup_found), Type.Title)
         Spacer(Modifier.height(24.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             found.take(5).forEach { box ->

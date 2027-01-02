@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.ui.Heading
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Idea
 import io.github.nindzyago.torrentofamily.data.Sent
@@ -116,7 +117,7 @@ internal fun Sending(sent: Sent, onClose: () -> Unit) {
     Centered {
         TvIcon(if (sent == Sent.Refused) Icon.Info else Icon.Check, Palette.Accent, 48.dp)
         Spacer(Modifier.height(16.dp))
-        Text(stringResource(title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(stringResource(title), Type.Headline)
         Spacer(Modifier.height(12.dp))
         Text(stringResource(hint), Modifier.widthIn(max = 640.dp), fontSize = Type.Body, color = Palette.Muted, textAlign = TextAlign.Center)
         Spacer(Modifier.height(28.dp))

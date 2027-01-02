@@ -21,8 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -55,10 +53,10 @@ internal fun BoxScope.QuestionWindow(question: Question, at: Int) {
     Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
     Column(
         Modifier.align(Alignment.Center).width(600.dp)
-            .background(Color(0xFF20232C), RoundedCornerShape(24.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp))
+            .background(Color(0xFF20232C), Radius.L).border(1.dp, Color(0x33FFFFFF), Radius.L)
             .padding(horizontal = 32.dp, vertical = 28.dp),
     ) {
-        Text(question.title, fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Heading(question.title, Type.Headline, maxLines = 2)
         if (question.progress != null) {
             Spacer(Modifier.height(16.dp))
             ProgressLine(question.progress, Modifier.fillMaxWidth().height(6.dp))

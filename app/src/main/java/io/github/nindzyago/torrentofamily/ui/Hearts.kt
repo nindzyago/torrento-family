@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -86,7 +85,7 @@ internal fun BoxScope.HeartNote(hearts: Hearts) {
         Column(
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 // lighter than the screens under it, which are nearly black
-                .background(Color(0xF2262A36), RoundedCornerShape(24.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).padding(horizontal = 32.dp, vertical = 22.dp),
+                .background(Color(0xF2262A36), Radius.L).border(1.dp, Color(0x33FFFFFF), Radius.L).padding(horizontal = 32.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             TvIcon(note.icon, Palette.Accent, 72.dp)

@@ -83,7 +83,7 @@ internal fun SettingsScreen(state: SettingsState, nav: Nav) {
     val focus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     FocusAtStart(focus.getValue(state.section))
     Column(Modifier.fillMaxSize().background(Palette.Bg).onBack(nav::back).padding(horizontal = ScreenGutter).padding(top = 28.dp)) {
-        Text(stringResource(R.string.header_settings), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(stringResource(R.string.header_settings), Type.Headline)
         Spacer(Modifier.height(24.dp))
         Row(Modifier.fillMaxSize()) {
             // coming back from the right side lands on the open section, not on whichever one is nearest
@@ -133,9 +133,9 @@ private fun SectionItem(section: SettingsSection, selected: Boolean, modifier: M
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(BorderStroke(1.dp, if (selected) Palette.Line else Color.Transparent), shape = Radius.M),
-            focusedBorder = Border(BorderStroke(2.dp, Palette.Accent), shape = Radius.M),
+            focusedBorder = Border(FocusRing, shape = Radius.M),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = WideFocusScale),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             TvIcon(section.icon, color, 18.dp)
@@ -148,7 +148,7 @@ private fun SectionItem(section: SettingsSection, selected: Boolean, modifier: M
 @Composable
 private fun SectionHeader(title: String, subtitle: String? = null) {
     Column {
-        Text(title, fontSize = Type.Title, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(title, Type.Title)
         if (subtitle != null) Text(subtitle, fontSize = Type.Caption, color = Palette.Muted, lineHeight = Type.CaptionLine)
     }
 }
@@ -156,7 +156,7 @@ private fun SectionHeader(title: String, subtitle: String? = null) {
 /** A line with a switch; the whole line takes the focus. */
 @Composable
 private fun SwitchRow(title: String, on: Boolean, onToggle: () -> Unit) {
-    TvCard(onToggle, Modifier.fillMaxWidth()) {
+    TvCard(onToggle, Modifier.fillMaxWidth(), wide = true) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = Type.Body, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(16.dp))
@@ -173,7 +173,7 @@ private fun SwitchRow(title: String, on: Boolean, onToggle: () -> Unit) {
 /** One of several. */
 @Composable
 private fun RadioRow(title: String, selected: Boolean, hint: String? = null, onClick: () -> Unit) {
-    TvCard(onClick, Modifier.fillMaxWidth()) {
+    TvCard(onClick, Modifier.fillMaxWidth(), wide = true) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(18.dp).border(2.dp, if (selected) Palette.Accent else Palette.Muted, CircleShape), contentAlignment = Alignment.Center) {
                 if (selected) Box(Modifier.size(8.dp).background(Palette.Accent, CircleShape))

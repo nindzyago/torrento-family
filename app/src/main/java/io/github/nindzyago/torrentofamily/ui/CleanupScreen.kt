@@ -280,9 +280,9 @@ internal fun CleanupScreen(screen: Screen.Cleanup, state: CleanupState, nav: Nav
             }
         }
         // the heading covers what scrolls under it
-        Text(
-            stringResource(R.string.clean_title, screen.title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (halves) 520.dp else 270.dp),
+        Heading(
+            stringResource(R.string.clean_title, screen.title), Type.Headline,
+            Modifier.offset(ScreenGutter, 20.dp).width(if (halves) 520.dp else 270.dp),
         )
         Text(
             connectionText(archive.connection(screen.path.removePrefix(LOOSE))) ?: stringResource(R.string.clean_hint), fontSize = 15.sp, color = Color(0xFFB9BDC8), maxLines = 1, overflow = TextOverflow.Ellipsis,

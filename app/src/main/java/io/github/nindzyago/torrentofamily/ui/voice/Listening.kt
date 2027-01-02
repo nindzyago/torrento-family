@@ -38,10 +38,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.ui.Fonts
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.ui.FocusAtStart
 import io.github.nindzyago.torrentofamily.ui.Icon
@@ -185,7 +185,7 @@ internal fun Listening(@StringRes ready: Int, onResult: (String) -> Unit) {
                     Phase.Failed -> R.string.voice_failed
                 },
             ),
-            fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text,
+            fontSize = Type.Headline, fontFamily = Fonts.Heading, fontWeight = Fonts.HeadingWeight, color = Palette.Text,
         )
         Spacer(Modifier.height(24.dp))
         // audio level: if the bar doesn't move, audio from the remote isn't getting through

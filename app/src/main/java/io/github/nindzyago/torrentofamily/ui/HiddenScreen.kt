@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,10 +143,10 @@ internal fun HiddenScreen(screen: Screen.HiddenGrid, state: HiddenState, nav: Na
                 PictureTile(items[i], focused, tile) { if (everywhere) PlaceName(items[i]) }
             }
         }
-        Text(
+        Heading(
             if (everywhere) stringResource(R.string.hidden_title) else stringResource(R.string.hidden_title_in, screen.title),
-            fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.offset(ScreenGutter, 20.dp).width(480.dp),
+            Type.Headline,
+            Modifier.offset(ScreenGutter, 20.dp).width(480.dp),
         )
         if (items.isNotEmpty()) {
             Text(

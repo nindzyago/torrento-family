@@ -34,11 +34,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.ui.Radius
+import io.github.nindzyago.torrentofamily.ui.Heading
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.data.MediaItem
@@ -72,10 +73,7 @@ internal fun BoxScope.ViewerCaptions(v: Viewer, title: String, awake: Boolean, c
 
     Fade(awake || open || waiting) {
         Box(Modifier.fillMaxWidth().height(162.dp).background(TopShade))
-        Text(
-            title, Modifier.offset(ScreenGutter, 26.dp).widthIn(max = 640.dp), color = Palette.Text, fontSize = Type.Title,
-            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Heading(title, Type.Title, Modifier.offset(ScreenGutter, 26.dp).widthIn(max = 640.dp))
         if (v.complete && v.items.isNotEmpty()) {
             Text(
                 stringResource(R.string.viewer_counter, grouped(v.index + 1), grouped(v.items.size)),
@@ -97,7 +95,7 @@ internal fun BoxScope.ViewerCaptions(v: Viewer, title: String, awake: Boolean, c
     if (note != null) {
         Text(
             note,
-            Modifier.align(Alignment.Center).widthIn(max = 640.dp).background(Color(0xD90B0C10), RoundedCornerShape(18.dp)).padding(horizontal = 24.dp, vertical = 14.dp),
+            Modifier.align(Alignment.Center).widthIn(max = 640.dp).background(Color(0xD90B0C10), Radius.M).padding(horizontal = 24.dp, vertical = 14.dp),
             color = Palette.Text, fontSize = Type.Body, textAlign = TextAlign.Center,
         )
     }

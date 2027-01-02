@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.ui.Fonts
+import io.github.nindzyago.torrentofamily.ui.Heading
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Node
 import io.github.nindzyago.torrentofamily.media.NasTile
@@ -116,7 +118,7 @@ private fun NotFound(text: String, onAgain: () -> Unit) {
 @Composable
 private fun Message(title: String, hint: String, button: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, Modifier.widthIn(max = 760.dp), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text, textAlign = TextAlign.Center)
+        Text(title, Modifier.widthIn(max = 760.dp), fontSize = Type.Headline, fontFamily = Fonts.Heading, fontWeight = Fonts.HeadingWeight, color = Palette.Text, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Text(hint, Modifier.widthIn(max = 640.dp), fontSize = Type.Body, color = Palette.Muted, textAlign = TextAlign.Center)
         Spacer(Modifier.height(28.dp))
@@ -129,10 +131,7 @@ private fun Found(text: String, hits: List<Node>, onAgain: () -> Unit, onOpen: (
     val first = remember { FocusRequester() }
     FocusAtStart(first, hits)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text(
-            stringResource(R.string.voice_found, text), Modifier.padding(horizontal = ScreenGutter), fontSize = Type.Headline, fontWeight = FontWeight.Bold,
-            color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Heading(stringResource(R.string.voice_found, text), Type.Headline, Modifier.padding(horizontal = ScreenGutter))
         LazyRow(contentPadding = PaddingValues(horizontal = ScreenGutter, vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(hits, key = { _, node -> node.path }) { i, node ->
                 TvCard({ onOpen(node) }, if (i == 0) Modifier.width(CARD).focusRequester(first) else Modifier.width(CARD)) {

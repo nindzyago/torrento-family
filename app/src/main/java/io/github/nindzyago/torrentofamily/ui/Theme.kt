@@ -83,24 +83,15 @@ internal object Type {
     val CaptionLine = 20.sp
 }
 
-/** Corner radii: small, medium; pills use RoundedCornerShape(50). */
-internal object Radius {
-    val S = RoundedCornerShape(8.dp)
-    val M = RoundedCornerShape(12.dp)
-}
-
 /** Space between buttons in a row: room for the focused button's scale-up and its rounded ends. */
 internal val ButtonGap = 12.dp
 
 /** Left and right inset of the content from the screen edge. */
 internal val ScreenGutter = 48.dp
 
-/** How much a focused button or picture grows; the TV default (1.1) sticks out of rows and gets cut off. */
-private const val FocusScale = 1.05f
-
-/** Remote-friendly card: when focused, slightly lighter, with an accent border and a slight scale-up. */
+/** Remote-friendly card: when focused, slightly lighter, with an accent frame, a glow and a slight scale-up, less for a [wide] one. */
 @Composable
-internal fun TvCard(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun TvCard(onClick: () -> Unit, modifier: Modifier = Modifier, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Card(
         onClick = onClick,
         modifier = modifier,
@@ -108,9 +99,10 @@ internal fun TvCard(onClick: () -> Unit, modifier: Modifier = Modifier, content:
         colors = CardDefaults.colors(containerColor = Palette.Surface, focusedContainerColor = Palette.SurfaceHi),
         border = CardDefaults.border(
             border = Border(BorderStroke(0.dp, Color.Transparent), shape = Radius.M),
-            focusedBorder = Border(BorderStroke(2.dp, Palette.Accent), shape = Radius.M),
+            focusedBorder = Border(FocusRing, shape = Radius.M),
         ),
-        scale = CardDefaults.scale(focusedScale = 1.02f),
+        scale = CardDefaults.scale(focusedScale = if (wide) WideFocusScale else CardFocusScale),
+        glow = CardDefaults.glow(focusedGlow = FocusGlow),
         content = content,
     )
 }
@@ -133,6 +125,7 @@ internal fun TvButton(
     Button(
         onClick = onClick,
         modifier = modifier,
+        shape = ButtonDefaults.shape(Radius.Button),
         contentPadding = if (large) PaddingValues(horizontal = 22.dp, vertical = 12.dp) else PaddingValues(horizontal = 14.dp, vertical = 7.dp),
         colors = ButtonDefaults.colors(
             containerColor = when {
@@ -144,8 +137,9 @@ internal fun TvButton(
             focusedContainerColor = Palette.Accent,
             focusedContentColor = Palette.OnAccent,
         ),
-        border = ButtonDefaults.border(border = Border(BorderStroke(1.dp, if (primary || selected) Color.Transparent else Palette.Line))),
-        scale = ButtonDefaults.scale(focusedScale = FocusScale),
+        border = ButtonDefaults.border(border = Border(BorderStroke(1.dp, if (primary || selected) Color.Transparent else Palette.Line), shape = Radius.Button)),
+        scale = ButtonDefaults.scale(focusedScale = ButtonFocusScale),
+        glow = ButtonDefaults.glow(focusedGlow = FocusGlow),
     ) {
         if (icon != null) {
             TvIcon(icon, LocalContentColor.current, if (large) 17.dp else 14.dp)
@@ -172,8 +166,9 @@ internal fun Pill(text: String?, focused: Boolean, modifier: Modifier = Modifier
     Row(
         modifier
             .height(36.dp)
-            .then(if (focused) Modifier.graphicsLayer { scaleX = FocusScale; scaleY = FocusScale } else Modifier)
-            .background(if (focused) Palette.Accent else if (selected) Palette.Text else Palette.Glass, RoundedCornerShape(50))
+            .then(if (focused) Modifier.graphicsLayer { scaleX = ButtonFocusScale; scaleY = ButtonFocusScale } else Modifier)
+            .focusGlow(focused, Radius.Button)
+            .background(if (focused) Palette.Accent else if (selected) Palette.Text else Palette.Glass, Radius.Button)
             .padding(horizontal = sides),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -204,11 +199,19 @@ internal fun PictureTile(
             .zIndex(if (focused) 1f else 0f)
             .then(
                 if (!focused) Modifier else Modifier
-                    .graphicsLayer { scaleX = FocusScale; scaleY = FocusScale }
+                    .graphicsLayer { scaleX = ButtonFocusScale; scaleY = ButtonFocusScale }
                     .drawBehind {
                         val out = 5.dp.toPx()
                         val line = 3.dp.toPx()
-                        val round = CornerRadius(13.dp.toPx())
+                        val round = CornerRadius(17.dp.toPx())
+                        // the glow of [focusGlow], in rings: blurring one for every picture the highlight passes takes a small box too long
+                        for (i in 5 downTo 1) {
+                            val o = out + 2 * i.dp.toPx()
+                            drawRoundRect(
+                                Palette.Accent.copy(alpha = 0.07f), Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o),
+                                CornerRadius(round.x + 2 * i.dp.toPx()),
+                            )
+                        }
                         drawRoundRect(Palette.Bg, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out), round)
                         val mid = out - line / 2
                         drawRoundRect(
@@ -218,7 +221,7 @@ internal fun PictureTile(
                     },
             ),
     ) {
-        Box(Modifier.fillMaxSize().clip(Radius.S).background(Palette.SurfaceHi)) {
+        Box(Modifier.fillMaxSize().clip(Radius.Button).background(Palette.SurfaceHi)) {
             if (item != null) {
                 NasTile(item, Modifier.fillMaxSize())
                 if (item.isVideo) VideoMark(Modifier.align(Alignment.BottomEnd).padding(6.dp))

@@ -2,6 +2,11 @@
 
 **Русская версия: [CHANGELOG.ru.md](CHANGELOG.ru.md)**
 
+## 0.10.0
+
+- **A new look**, the same as in Torrento Drive: titles in Tektur, everything else in Golos Text, buttons, pictures and cards
+  with softer corners, and a soft glow around what is chosen. The colours stay as they were.
+
 ## 0.9.0
 
 - **Photos can be turned.** While looking at a photo press **↑**: it turns a quarter clockwise and stays so everywhere in

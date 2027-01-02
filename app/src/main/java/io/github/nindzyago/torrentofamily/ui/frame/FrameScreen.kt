@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
+import io.github.nindzyago.torrentofamily.ui.Fonts
 import io.github.nindzyago.torrentofamily.R
 import io.github.nindzyago.torrentofamily.data.Connection
 import io.github.nindzyago.torrentofamily.ui.LocalServices
@@ -153,7 +154,7 @@ private fun Clock(modifier: Modifier) {
         }
     }
     Text(
-        time, modifier, color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.SemiBold,
+        time, modifier, color = Palette.Text, fontSize = 40.sp, fontFamily = Fonts.Heading, fontWeight = FontWeight.SemiBold,
         style = TextStyle(shadow = Shadow(Color(0xCC000000), Offset(0f, 2f), 10f)),
     )
 }

@@ -109,9 +109,9 @@ internal fun HistoryScreen(state: HistoryState, nav: Nav) {
                 }
             }
         }
-        Text(
-            stringResource(R.string.header_history), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1,
-            modifier = Modifier.offset(ScreenGutter, 20.dp),
+        Heading(
+            stringResource(R.string.header_history), 28.sp,
+            Modifier.offset(ScreenGutter, 20.dp),
         )
         if (visits.isNotEmpty()) {
             Text(

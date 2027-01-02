@@ -507,20 +507,20 @@ private fun Pictures(
         }
         // the picture under the highlight says where it is from
         val from = if (place == null && instead == null) state.lit(spot)?.let { placeText(homeOf(it.path)) } else null
-        Heading(title, connection, state, if (instead != null) null else spot.button, listOfNotNull(position, from).joinToString(" · ").ifEmpty { null }, alone = from != null)
+        GridHeading(title, connection, state, if (instead != null) null else spot.button, listOfNotNull(position, from).joinToString(" · ").ifEmpty { null }, alone = from != null)
         if (window != null) QuestionWindow(window, answer)
     }
 }
 
 /** [button]: the highlighted one, -1 for none; null when there is something else instead of the grid. [alone]: only [position] under the title. */
 @Composable
-private fun BoxScope.Heading(title: String, connection: Connection, state: GridState, button: Int?, position: String?, alone: Boolean) {
+private fun BoxScope.GridHeading(title: String, connection: Connection, state: GridState, button: Int?, position: String?, alone: Boolean) {
     val listing = state.listing
     val switch = button != null && state.hasSwitch
     val room = if (state.cornerAt >= 0) 284.dp else 330.dp
-    Text(
-        title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.offset(ScreenGutter, 20.dp).width(if (switch) room else if (state.cornerAt >= 0) 310.dp else 500.dp),
+    Heading(
+        title, 28.sp,
+        Modifier.offset(ScreenGutter, 20.dp).width(if (switch) room else if (state.cornerAt >= 0) 310.dp else 500.dp),
     )
     val note = connectionText(connection)
     val below = Modifier.offset(ScreenGutter, 58.dp)

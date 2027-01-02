@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
@@ -194,7 +193,7 @@ internal fun FoldersScreen(path: String, state: FoldersState, nav: Nav) {
 @Composable
 private fun KeyHint(key: String, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.background(Palette.SurfaceHi, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Box(Modifier.background(Palette.SurfaceHi, Radius.S).padding(horizontal = 8.dp, vertical = 2.dp)) {
             Text(key, fontSize = Type.Caption, fontWeight = FontWeight.Medium, color = Palette.Text)
         }
         Spacer(Modifier.width(8.dp))
@@ -216,10 +215,7 @@ internal fun trail(path: String): String {
 @Composable
 private fun Inside(title: String, about: String, frames: List<MediaItem>, places: Int, modifier: Modifier) {
     Box(modifier) {
-        Text(
-            title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Palette.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Heading(title, 30.sp, Modifier.fillMaxWidth())
         Text(
             about, fontSize = 16.sp, color = AboutColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.offset(y = 42.dp).fillMaxWidth(),
@@ -255,7 +251,7 @@ private fun FolderList(rows: List<FolderRow>, selected: Int, modifier: Modifier)
                 Modifier
                     .fillMaxWidth()
                     .height(ROW.dp)
-                    .then(if (focused) Modifier.background(Palette.Accent, RoundedCornerShape(10.dp)) else Modifier)
+                    .then(if (focused) Modifier.background(Palette.Accent, Radius.Button) else Modifier)
                     .padding(start = 13.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

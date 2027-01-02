@@ -43,7 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,7 +150,7 @@ internal fun PickFolderScreen(onDone: () -> Unit, onCancel: () -> Unit) {
             if (trail.isEmpty()) onCancel() else trail = trail.dropLast(1)
         }.padding(horizontal = ScreenGutter).padding(top = 28.dp),
     ) {
-        Text(stringResource(R.string.pick_title), fontSize = Type.Headline, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Heading(stringResource(R.string.pick_title), Type.Headline)
         Spacer(Modifier.height(6.dp))
         val path = trail.joinToString(" / ") { it.name }
         Text(
@@ -197,7 +196,7 @@ internal fun FolderRows(take: String?, busy: Boolean, folders: List<String>?, ic
             TvButton(if (busy) stringResource(R.string.connecting) else stringResource(R.string.pick_take, take), onTake, Modifier.focusRequester(start), primary = true)
         }
         itemsIndexed(folders.orEmpty()) { i, name ->
-            TvCard({ onOpen(i) }, (if (take == null && i == 0) Modifier.focusRequester(start) else Modifier).fillMaxWidth(0.7f)) {
+            TvCard({ onOpen(i) }, (if (take == null && i == 0) Modifier.focusRequester(start) else Modifier).fillMaxWidth(0.7f), wide = true) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     TvIcon(icon, Palette.AccentSoft, 20.dp)
                     Spacer(Modifier.width(14.dp))

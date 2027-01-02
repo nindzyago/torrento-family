@@ -114,7 +114,7 @@ internal fun App(services: Services, stack: BackStack, leave: () -> Unit) {
         LocalServices provides services, LocalHearts provides hearts, LocalLiked provides liked,
         LocalSplit provides split, LocalShow provides if (split == Split.Switch) chosen else Show.All,
     ) {
-        MaterialTheme(colorScheme = darkColorScheme(primary = Palette.Accent, background = Palette.Bg, surface = Palette.Surface)) {
+        MaterialTheme(colorScheme = darkColorScheme(primary = Palette.Accent, background = Palette.Bg, surface = Palette.Surface), typography = AppTypography) {
             // screens handle Back as a key; this is for boxes and remotes that send it in another way
             BackHandler { stack.back() }
             Box(Modifier.fillMaxSize().background(Palette.Bg)) {

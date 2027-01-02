@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
@@ -340,11 +339,9 @@ private fun Films(
         if (at > 0) Neighbour("↑", pages[at - 1], Modifier.offset(y = 236.dp))
         if (pages.size > 1) Neighbour("↓", pages[(at + 1) % pages.size], Modifier.offset(y = 270.dp))
         val long = title.length > 28
-        Text(
-            title,
-            fontSize = if (long) Type.Display else Type.Hero, fontWeight = FontWeight.Bold, color = Palette.Text,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.offset(ScreenGutter, if (long) 312.dp else 298.dp).width(if (long) 864.dp else 700.dp),
+        Heading(
+            title, if (long) Type.Display else Type.Hero,
+            Modifier.offset(ScreenGutter, if (long) 312.dp else 298.dp).width(if (long) 864.dp else 700.dp),
         )
         val filmLiked = film != null && page.loose == null && film.path in liked
         Row(Modifier.offset(ScreenGutter, 362.dp).width(864.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -419,7 +416,7 @@ private fun BoxScope.Neighbour(arrow: String, page: CinemaPage, modifier: Modifi
             .then(modifier)
             .padding(end = ScreenGutter)
             .height(28.dp)
-            .background(Color(0xB80B0C10), RoundedCornerShape(50))
+            .background(Color(0xB80B0C10), Radius.Button)
             .padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -544,7 +541,7 @@ private fun NoFilms(state: CinemaState, library: LibraryState, nav: Nav, show: S
 @Composable
 internal fun BoxScope.Message(title: String, text: String, button: String?, focused: Boolean) {
     Column(Modifier.align(Alignment.CenterStart).padding(start = ScreenGutter, top = 40.dp).width(620.dp)) {
-        Text(title, fontSize = Type.Display, fontWeight = FontWeight.Bold, color = Palette.Text, lineHeight = 40.sp)
+        Heading(title, Type.Display, maxLines = 3)
         Spacer(Modifier.height(12.dp))
         Text(text, fontSize = Type.Body, color = Palette.Muted, lineHeight = 25.sp)
         if (button != null) {
